@@ -3727,6 +3727,18 @@ function AddExistingReports({ server, indexName, entries, onAdded, onClose }) {
   )
 }
 
+// A bank's storage key from the name the user typed: kept as typed when it is
+// already a valid key, otherwise lower-cased with æ/ø/å spelled out, other
+// accents stripped and anything else collapsed to "_".
+function bankKeyFromLabel(label) {
+  if (/^[A-Za-z0-9_-]+$/.test(label)) return label
+  return label.toLowerCase()
+    .replace(/æ/g, 'ae').replace(/ø/g, 'o').replace(/å/g, 'aa')
+    .normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .replace(/[^a-z0-9_-]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+}
+
 function AdminView({ server, indexName, indexes, onSelectIndex, onBackToSearch, onIndexCreated, onIndexDeleted, onBankRenamed, onPendingChange, onBusyChange, registerRollback, onExamplesChanged, onDocsChanged }) {
   const bankName = useBankName()
   const [entries, setEntries] = useState(null)
@@ -3791,10 +3803,13 @@ function AdminView({ server, indexName, indexes, onSelectIndex, onBackToSearch, 
 
   const submitNewIndex = async (e) => {
     e?.preventDefault?.()
-    const name = newIndexName.trim()
-    if (!name) { setCreateErr('Navn må fylles ut'); return }
-    if (!/^[A-Za-z0-9_-]+$/.test(name)) {
-      setCreateErr('Ugyldig navn. Tillatte tegn: a-z, A-Z, 0-9, _ og -')
+    const label = newIndexName.trim().split(/\s+/).join(' ')
+    if (!label) { setCreateErr('Navn må fylles ut'); return }
+    // The key names the bank's folders and files on the server, so it is kept
+    // to [A-Za-z0-9_-]; what the user typed becomes the name people see.
+    const name = bankKeyFromLabel(label)
+    if (!name) {
+      setCreateErr('Navnet må inneholde minst én bokstav eller ett tall')
       return
     }
     setCreateBusy(true); setCreateErr(''); setMaterializeStatus('')
@@ -3808,6 +3823,21 @@ function AdminView({ server, indexName, indexes, onSelectIndex, onBackToSearch, 
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error || res.statusText)
+
+      if (label !== name) {
+        const lres = await fetch(`${base}/admin/bank-labels/${encodeURIComponent(name)}`, {
+          method: 'PUT', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ label }),
+        })
+        const ldata = await lres.json().catch(() => ({}))
+        if (lres.ok) {
+          onBankRenamed?.(name, ldata.label)
+        } else {
+          onIndexCreated?.(name)
+          setCreateErr(`Dokumentbanken ble opprettet som «${name}», men visningsnavnet kunne ikke lagres: ${ldata.error || lres.statusText}`)
+          return  // keep the dialog open so the message is visible
+        }
+      }
 
       // Seeded URL sources are downloaded into data/<index>/ as PDFs in the
       // background. Show progress, then finalize. The index exists regardless.
@@ -4359,7 +4389,7 @@ function AdminView({ server, indexName, indexes, onSelectIndex, onBackToSearch, 
             autoFocus
             value={newIndexName}
             onChange={(e) => setNewIndexName(e.target.value)}
-            placeholder="f.eks. helsenorge_artikler"
+            placeholder="f.eks. Helsenorge-artikler"
             disabled={createBusy}
             style={{
               width: '100%', padding: '8px 10px', fontSize: 13, fontFamily: 'inherit',
