@@ -11,12 +11,14 @@ export function InfoButton({ title, paragraphs = [], steps, footnote, align = 'l
   useEffect(() => {
     if (!open) return
     const handler = e => { if (ref.current && !ref.current.contains(e.target)) setOpen(false) }
-    const onEsc = e => { if (e.key === 'Escape') setOpen(false) }
+    // Caught before a surrounding dialog sees it, and marked as handled, so
+    // Escape closes the popover and leaves the dialog open (useDialog).
+    const onEsc = e => { if (e.key === 'Escape') { e.preventDefault(); setOpen(false) } }
     document.addEventListener('mousedown', handler)
-    document.addEventListener('keydown', onEsc)
+    document.addEventListener('keydown', onEsc, true)
     return () => {
       document.removeEventListener('mousedown', handler)
-      document.removeEventListener('keydown', onEsc)
+      document.removeEventListener('keydown', onEsc, true)
     }
   }, [open])
 

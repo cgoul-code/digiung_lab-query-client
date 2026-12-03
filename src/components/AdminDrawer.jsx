@@ -1,13 +1,19 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
+import { useDialog } from '../hooks/useDialog.js'
 import { card } from '../theme/theme.js'
 
 // Opened from Innstillinger, and modal: while a dokumentbank or its templates
 // are being edited, the analysis behind is deliberately out of reach, so the two
 // can't be operated against each other mid-edit.
 //
-// Escape is deliberately not bound. The panels hold dialogs of their own that do
-// close on Escape, and one keypress must not close both.
-export function AdminDrawer({ open, onClose, children }) {
+// Escape closes it through `onClose`, so the documents panel's guard against
+// discarding unbuilt changes still asks first. A dialog opened inside the panel
+// is on top and takes the Escape instead (useDialog), so one keypress never
+// closes both.
+export function AdminDrawer({ open, onClose, label, children }) {
+  const panelRef = useRef(null)
+  useDialog(panelRef, open, onClose)
+
   useEffect(() => {
     if (!open) return
     const prevOverflow = document.body.style.overflow
@@ -28,8 +34,8 @@ export function AdminDrawer({ open, onClose, children }) {
         display: 'flex', alignItems: 'flex-start', justifyContent: 'center',
         padding: '4vh 16px 16px',
       }}>
-      <aside style={{
-        ...card, width: 'min(1100px, 100%)', maxHeight: '92vh', overflowY: 'auto',
+      <aside ref={panelRef} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1} style={{
+        ...card, width: 'min(1100px, 100%)', maxHeight: '92vh', overflowY: 'auto', outline: 'none',
         padding: '1.25rem 1.5rem 2rem', boxShadow: '0 24px 60px rgba(15,23,42,0.28)',
       }}>
         {children}

@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
+import { useDialog } from '../hooks/useDialog.js'
 import { C, card } from '../theme/theme.js'
 
 // Modal shell shared by the settings panel and the entry editor: a backdrop
-// that closes on click, Escape to dismiss, and a scroll lock on the page behind
-// so the overlay is the only thing that moves.
+// that closes on click, Escape to dismiss, focus kept inside and handed back
+// to the opener (useDialog), and a scroll lock on the page behind so the
+// overlay is the only thing that moves.
 export function Modal({ open, onClose, title, subtitle, width = 480, children }) {
   const dialogRef = useRef(null)
   const [expanded, setExpanded] = useState(false)
@@ -17,24 +19,13 @@ export function Modal({ open, onClose, title, subtitle, width = 480, children })
     if (!open) setExpanded(false)
   }
 
-  // Escape closes. `onClose` is usually written inline by the caller, so its
-  // identity changes on every render of that caller — this effect re-runs
-  // constantly and must therefore do nothing but swap the listener.
-  useEffect(() => {
-    if (!open) return
-    const onEsc = e => { if (e.key === 'Escape') onClose() }
-    document.addEventListener('keydown', onEsc)
-    return () => document.removeEventListener('keydown', onEsc)
-  }, [open, onClose])
+  useDialog(dialogRef, open, onClose)
 
-  // Once per open: lock the page behind the dialog and put focus in it. Kept
-  // apart from the listener above, since re-running this while typing pulls
-  // focus out of the field one character at a time.
+  // Once per open: lock the page behind the dialog.
   useEffect(() => {
     if (!open) return
     const prevOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
-    dialogRef.current?.focus()
     return () => { document.body.style.overflow = prevOverflow }
   }, [open])
 
@@ -81,6 +72,7 @@ export function Modal({ open, onClose, title, subtitle, width = 480, children })
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
             <button
+              type="button"
               onClick={() => setExpanded(v => !v)}
               aria-label={expanded ? 'Gjenopprett størrelse' : 'Utvid til hele vinduet'}
               title={expanded ? 'Gjenopprett størrelse' : 'Utvid til hele vinduet'}
@@ -95,7 +87,7 @@ export function Modal({ open, onClose, title, subtitle, width = 480, children })
                   : <><path d="M6 2H2v4" /><path d="M10 14h4v-4" /></>}
               </svg>
             </button>
-            <button onClick={onClose} aria-label="Lukk" title="Lukk" style={{
+            <button type="button" onClick={onClose} aria-label="Lukk" title="Lukk" style={{
               border: 'none', background: 'transparent', cursor: 'pointer',
               color: C.textFaint, fontSize: 20, lineHeight: 1, padding: 0, fontFamily: 'inherit',
             }}>×</button>

@@ -197,7 +197,7 @@ export function App() {
           user={currentUser}
           locked={loading}
         />
-        <AdminDrawer open={view === 'admin'} onClose={leaveAdmin}>
+        <AdminDrawer open={view === 'admin'} onClose={leaveAdmin} label="Administrer dokumentbank">
           <AdminView
             server={server}
             indexName={selectedIndex}
@@ -246,7 +246,7 @@ export function App() {
           />
         </AdminDrawer>
 
-        <AdminDrawer open={skillsOpen} onClose={closeSkills}>
+        <AdminDrawer open={skillsOpen} onClose={closeSkills} label="Administrer skills">
           <SkillsAdmin
             server={server}
             indexes={indexes}
@@ -257,7 +257,7 @@ export function App() {
           />
         </AdminDrawer>
 
-        <AdminDrawer open={analysesOpen} onClose={closeAnalyses}>
+        <AdminDrawer open={analysesOpen} onClose={closeAnalyses} label="Administrer analysemaler">
           <AnalysisAdmin
             server={server}
             indexes={indexes}

@@ -29,5 +29,7 @@ export function applyTheme(name) {
   if (typeof document !== 'undefined') {
     document.body.style.background = C.bg
     document.body.style.color = C.text
+    // For the global :focus-visible ring in index.css.
+    document.documentElement.style.setProperty('--accent', C.accent)
   }
 }

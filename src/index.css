@@ -24,3 +24,9 @@ body { background: #fff; }
   from { transform: translateX(-100%); }
   to { transform: translateX(286%); }
 }
+/* One visible focus ring for keyboard users, in the theme's accent (set on
+   <html> by applyTheme), so it reads on both the light and the dark ramp. */
+:focus-visible {
+  outline: 2px solid var(--accent, #02636C);
+  outline-offset: 2px;
+}

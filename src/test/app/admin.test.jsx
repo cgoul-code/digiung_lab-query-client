@@ -39,9 +39,6 @@ describe('settings and admin', () => {
     const { user } = await renderApp()
     await openSettingsRow(user, 'Administrer dokumentbank')
     await screen.findByText('Ungdata 2023')
-    await user.keyboard('{Escape}')
-    // AdminDrawer deliberately ignores Escape; the backdrop closes it.
-    expect(screen.getByText('Administrer dokumentbank')).toBeInTheDocument()
     const backdrop = screen.getByText('Administrer dokumentbank').closest('aside').parentElement
     await user.pointer({ keys: '[MouseLeft]', target: backdrop })
     await waitFor(() => expect(screen.queryByText('Ungdata 2023')).not.toBeInTheDocument())
