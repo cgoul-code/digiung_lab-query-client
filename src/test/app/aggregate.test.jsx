@@ -1,7 +1,7 @@
 // Characterization tests: the aggregate analysis job (POST /aggregate/stream,
 // then polling GET /aggregate/stream/<id>?last=N every 600 ms).
 import { describe, it, expect } from 'vitest'
-import { screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { server } from '../mocks/server.js'
 import * as fx from '../mocks/fixtures.js'
@@ -58,7 +58,7 @@ describe('aggregate analysis', () => {
     expect(within(card).getByText('Analyse per funn (2)')).toBeInTheDocument()
     expect(screen.getByText('3 dokumenter · 2 med funn · 2 resultater')).toBeInTheDocument()
 
-    // Report links point at the build-time API base (not the Settings server; audit H6).
+    // Report links point at the selected server.
     const docx = within(card).getByRole('link', { name: 'Last ned rapport (.docx)' })
     expect(docx).toHaveAttribute('href', `${fx.API_BASE}/aggregate/report/${fx.aggregateJobId}`)
     expect(within(card).getByRole('link', { name: 'Last ned PDF' }))
@@ -200,5 +200,50 @@ describe('aggregate analysis', () => {
     expect(screen.queryByText('Aggregert analyse')).not.toBeInTheDocument()
     expect(screen.getByText('Klar til å analysere på tvers av dokumentene')).toBeInTheDocument()
     expect(JSON.parse(window.localStorage.getItem('digiung_lab.history'))).toHaveLength(1)
+  })
+})
+
+// Audit H6: the report links used the build-time API base and opened a raw
+// JSON error once the job had expired on the server.
+describe('report downloads (H6)', () => {
+  const storeHistoryWithJob = () => {
+    const entry = fx.historyEntry({ id: 'cj', question: 'Med rapport' })
+    entry.result._job_id = 'old-job'
+    window.localStorage.setItem('digiung_lab.history', JSON.stringify([entry]))
+  }
+  const sidebar = () => screen.getByText('Samtalelogg').closest('aside')
+
+  it('builds the links from the server chosen in Settings', async () => {
+    const other = 'http://other.test'
+    server.use(
+      http.get(`${other}/health`, () => HttpResponse.json(fx.healthReady)),
+      http.get(`${other}/indexes`, () => HttpResponse.json(fx.indexes)),
+      http.get(`${other}/bank-labels`, () => HttpResponse.json(fx.bankLabels)),
+      http.get(`${other}/query-types`, () => HttpResponse.json(fx.queryTypes)),
+      http.get(`${other}/admin/index-query-types`, () => HttpResponse.json(fx.indexQueryTypes)),
+      http.get(`${other}/admin/example-questions`, () => HttpResponse.json({})),
+      http.get(`${other}/me`, () => HttpResponse.json(fx.meAnonymous)),
+      http.get(`${other}/skills`, () => HttpResponse.json([])),
+      http.get(`${other}/document-store/filter-options`, () => HttpResponse.json({ _entries: [] })),
+    )
+    storeHistoryWithJob()
+    const { user } = await renderApp()
+    await user.click(screen.getByRole('button', { name: 'Innstillinger' }))
+    await user.click(screen.getByRole('button', { name: /^Server-URL/ }))
+    fireEvent.change(screen.getByDisplayValue(fx.API_BASE), { target: { value: other } })
+    await user.click(screen.getByRole('button', { name: 'Lukk' }))
+    await user.click(within(sidebar()).getByText('Med rapport'))
+    await waitFor(() => expect(screen.getByRole('link', { name: 'Last ned PDF' }))
+      .toHaveAttribute('href', `${other}/aggregate/report/old-job?format=pdf`))
+  })
+
+  it('explains an expired job instead of opening the raw error', async () => {
+    server.use(http.get(api('/aggregate/report/:jobId'), () => HttpResponse.json({ error: 'Job not found — may have expired' }, { status: 404 })))
+    storeHistoryWithJob()
+    const { user } = await renderApp()
+    await user.click(within(sidebar()).getByText('Med rapport'))
+    const link = await screen.findByRole('link', { name: 'Last ned rapport (.docx)' })
+    await user.click(link)
+    expect(await screen.findByText(/Rapporten er ikke lenger tilgjengelig/)).toBeInTheDocument()
   })
 })
