@@ -9,6 +9,7 @@ import { LoadingDots } from '../../components/LoadingDots.jsx'
 import { PanelCloseButton } from '../../components/PanelCloseButton.jsx'
 import { downloadText } from '../../lib/download.js'
 import { skillToMarkdown } from '../../lib/markdownExport.js'
+import { SKILL_TOP_K_MAX } from '../../hooks/useSkillTopK.js'
 import { btn, inp } from '../../theme/styles.js'
 import { C, card } from '../../theme/theme.js'
 
@@ -65,8 +66,8 @@ export function SkillsAdmin({ server, indexes, currentIndex, onBackToSearch, onC
 
   const saveDraft = () => run(async () => {
     const topK = Number(draft.top_k)
-    if (!Number.isInteger(topK) || topK < 1 || topK > 50) {
-      throw new Error('Antall tekstbiter må være et heltall fra 1 til 50.')
+    if (!Number.isInteger(topK) || topK < 1 || topK > SKILL_TOP_K_MAX) {
+      throw new Error(`Antall tekstbiter må være et heltall fra 1 til ${SKILL_TOP_K_MAX}.`)
     }
     const body = { label: draft.label, description: draft.description, top_k: topK, dialog: !!draft.dialog, prompt: draft.prompt }
     if (editing) await call(updateSkill(base, editing, body))
@@ -184,7 +185,7 @@ export function SkillsAdmin({ server, indexes, currentIndex, onBackToSearch, onC
           <label style={lbl}>Beskrivelse (vises på ruten i søket)</label>
           <input value={draft.description} onChange={e => setDraft(d => ({ ...d, description: e.target.value }))} style={field} />
           <label style={lbl}>Antall tekstbiter fra banken (1–30)</label>
-          <input type="number" min={1} max={50} value={draft.top_k}
+          <input type="number" min={1} max={SKILL_TOP_K_MAX} value={draft.top_k}
             onChange={e => setDraft(d => ({ ...d, top_k: e.target.value }))} style={{ ...field, width: 100 }} />
           <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, marginBottom: 12, cursor: 'pointer' }}>
             <input type="checkbox" checked={!!draft.dialog} style={{ marginTop: 3 }}
