@@ -154,3 +154,26 @@ describe('«Test tilkobling» and an edited address', () => {
     expect(screen.getByRole('button', { name: 'Test tilkobling' })).toBeEnabled()
   })
 })
+
+describe('switching server while the catalogue is loading (review D #6)', () => {
+  it('a slow answer from the old server never lands on the new one', async () => {
+    const OLD = 'http://old.test'
+    server.use(
+      http.get(`${OLD}/health`, () => HttpResponse.json(fx.healthReady)),
+      http.get(`${OLD}/indexes`, async () => { await delay(800); return HttpResponse.json(['gammel-bank']) }),
+      http.get(`${OLD}/bank-labels`, async () => { await delay(800); return HttpResponse.json({ 'gammel-bank': 'Gammel bank' }) }),
+      http.get(`${OLD}/*`, async () => { await delay(800); return HttpResponse.json({}) }),
+    )
+    window.localStorage.setItem('digiung_lab.server', OLD)
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(screen.getByRole('button', { name: 'Innstillinger' }))
+    await user.click(screen.getByRole('button', { name: /^Server-URL/ }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Server-URL' }), { target: { value: fx.API_BASE } })
+    await user.keyboard('{Escape}')
+    await screen.findByDisplayValue('Ungdata-rapporter')
+    await new Promise(r => setTimeout(r, 1000))
+    expect(screen.getByDisplayValue('Ungdata-rapporter')).toBeInTheDocument()
+    expect(screen.queryByText(/gammel-bank|Gammel bank/)).not.toBeInTheDocument()
+  })
+})

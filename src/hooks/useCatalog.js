@@ -61,31 +61,41 @@ export function useCatalog(server, online = true) {
     [selectedIndex, indexQueryTypes, queryTypeDefs]
   )
 
-  const refreshExamples = useCallback(() => {
+  // Each refresh takes an optional AbortSignal: the load below cancels its
+  // calls when the server changes, and an answer for the old server must not
+  // land - not even one that was already being read when the switch came.
+  const refreshExamples = useCallback((signal) => {
     const base = server.replace(/\/$/, '')
-    return fetchExampleQuestions(base)
+    return fetchExampleQuestions(base, signal)
       .then(readJson)
-      .then(map => { registerExampleQuestions(map); setExamplesVersion(v => v + 1) })
+      .then(map => {
+        if (signal?.aborted) return
+        registerExampleQuestions(map); setExamplesVersion(v => v + 1)
+      })
       .catch(() => {})
   }, [server])
 
-  const refreshQueryTypes = useCallback(() => {
+  const refreshQueryTypes = useCallback((signal) => {
     const base = server.replace(/\/$/, '')
-    return fetchQueryTypes(base)
+    return fetchQueryTypes(base, signal)
       .then(readJson)
-      .then(defs => { registerQueryTypes(defs); setQueryTypeDefs(defs); setCatalogErr('') })
+      .then(defs => {
+        if (signal?.aborted) return
+        registerQueryTypes(defs); setQueryTypeDefs(defs); setCatalogErr('')
+      })
       // Say so rather than carrying on: swallowing this used to leave
       // QUERY_TYPES holding only the innebygde maler for the whole session.
-      .catch(() => setCatalogErr('Kunne ikke laste analysemalene fra serveren.'))
+      .catch(() => { if (!signal?.aborted) setCatalogErr('Kunne ikke laste analysemalene fra serveren.') })
   }, [server])
 
   // Per-index analysetype overrides ({ indexName: [keys] }); needed before we
   // can decide which types a (newly created) index actually exposes.
-  const refreshIndexQueryTypes = useCallback(() => {
+  const refreshIndexQueryTypes = useCallback((signal) => {
     const base = server.replace(/\/$/, '')
-    return fetchIndexQueryTypes(base)
+    return fetchIndexQueryTypes(base, signal)
       .then(readJson)
       .then(map => {
+        if (signal?.aborted) return null
         const m = map && typeof map === 'object' ? map : {}
         setIndexQueryTypes(m); setBankPinsErr('')
         return m
@@ -93,7 +103,7 @@ export function useCatalog(server, online = true) {
       // Deliberately not {} - that reads as "no bank pins anything" and would
       // offer every mal as though nothing had ever been saved.
       .catch(() => {
-        setBankPinsErr('Kunne ikke laste hvilke analysemaler banken tilbyr.')
+        if (!signal?.aborted) setBankPinsErr('Kunne ikke laste hvilke analysemaler banken tilbyr.')
         return null
       })
   }, [server])
@@ -101,13 +111,16 @@ export function useCatalog(server, online = true) {
   useEffect(() => {
     if (!online) return
     const base = server.replace(/\/$/, '')
+    const controller = new AbortController()
+    const { signal } = controller
     selectedIndexRef.current = ''
     // The analysetype is no longer restored here: it needs the malkatalog as
     // well, and these calls land in whatever order the network gives them.
     // The effect above does it once both are in.
-    fetchIndexes(base)
+    fetchIndexes(base, signal)
       .then(readJson)
       .then(list => {
+        if (signal.aborted) return
         setIndexesErr('')
         setIndexes(list)
         if (list.length && !selectedIndexRef.current) {
@@ -119,15 +132,19 @@ export function useCatalog(server, online = true) {
           setSelectedIndex(initial)
         }
       })
-      .catch(e => setIndexesErr(`Kunne ikke laste dokumentbankene fra serveren. ${e.message}`))
-    refreshIndexQueryTypes()
-    refreshQueryTypes()
-    refreshExamples()
+      .catch(e => {
+        if (!signal.aborted) setIndexesErr(`Kunne ikke laste dokumentbankene fra serveren. ${e.message}`)
+      })
+    refreshIndexQueryTypes(signal)
+    refreshQueryTypes(signal)
+    refreshExamples(signal)
     // Without labels every bank shows its key, so a failure here is cosmetic.
-    fetchBankLabels(base)
+    fetchBankLabels(base, signal)
       .then(readJson)
-      .then(map => setBankLabels(map && typeof map === 'object' ? map : {}))
+      .then(map => { if (!signal.aborted) setBankLabels(map && typeof map === 'object' ? map : {}) })
       .catch(() => {})
+    // A server switch (or going offline) cancels whatever is still out.
+    return () => controller.abort()
   }, [server, online, refreshQueryTypes, refreshIndexQueryTypes, refreshExamples])
 
   // Remember the selected index across sessions (mirrors theme persistence).

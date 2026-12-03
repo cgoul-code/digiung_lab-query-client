@@ -14,25 +14,25 @@ export function isHealthBody(data) {
   return !!data && typeof data === 'object' && typeof data.ready === 'boolean'
 }
 
-export function fetchIndexes(base) {
-  return apiFetch(`${base}/indexes`)
+export function fetchIndexes(base, signal) {
+  return apiFetch(`${base}/indexes`, signal ? { signal } : undefined)
 }
 
-export function fetchBankLabels(base) {
-  return apiFetch(`${base}/bank-labels`)
+export function fetchBankLabels(base, signal) {
+  return apiFetch(`${base}/bank-labels`, signal ? { signal } : undefined)
 }
 
-export function fetchQueryTypes(base) {
-  return apiFetch(`${base}/query-types`)
+export function fetchQueryTypes(base, signal) {
+  return apiFetch(`${base}/query-types`, signal ? { signal } : undefined)
 }
 
 // Which templates each bank offers ({ indexName: [keys] }).
-export function fetchIndexQueryTypes(base) {
-  return apiFetch(`${base}/admin/index-query-types`)
+export function fetchIndexQueryTypes(base, signal) {
+  return apiFetch(`${base}/admin/index-query-types`, signal ? { signal } : undefined)
 }
 
-export function fetchExampleQuestions(base) {
-  return apiFetch(`${base}/admin/example-questions`)
+export function fetchExampleQuestions(base, signal) {
+  return apiFetch(`${base}/admin/example-questions`, signal ? { signal } : undefined)
 }
 
 export function fetchFilterOptions(base, indexName, signal) {
