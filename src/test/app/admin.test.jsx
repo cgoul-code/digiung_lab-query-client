@@ -93,6 +93,14 @@ describe('admin rollback on close (H1)', () => {
         state[name] = state[name].filter(e => keyOf(e) !== key)
         return HttpResponse.json({ ok: true })
       }),
+      http.put(api('/admin/entries'), async ({ request }) => {
+        const p = new URL(request.url).searchParams
+        const name = p.get('index_name'); const key = p.get('key')
+        const entry = await request.json()
+        writes.push(['PUT', name, key, entry.tittel])
+        state[name] = state[name].map(e => keyOf(e) === key ? entry : e)
+        return HttpResponse.json({ entry })
+      }),
       http.post(api('/admin/entries'), async ({ request }) => {
         const name = new URL(request.url).searchParams.get('index_name')
         const entry = await request.json()
@@ -186,6 +194,36 @@ describe('admin rollback on close (H1)', () => {
     await closeDrawer(user)
     await waitFor(() => expect(screen.queryByText('Administrer dokumentbank')).not.toBeInTheDocument())
     expect(alert).not.toHaveBeenCalled()
+  })
+
+  // Review B #9: deleting an entry and adding one with the same key left the
+  // replacement in place although the user was told everything was undone.
+  it('puts back an entry that was deleted and re-added under the same key', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const alert = vi.spyOn(window, 'alert').mockImplementation(() => {})
+    const { writes } = entriesServer()
+    const replacement = { tittel: 'Ungdata 2023 (ny versjon)', filnavn: 'ungdata_2023.pdf', publisert_av: 'NOVA' }
+    server.use(http.get(api('/admin/reports'), () => HttpResponse.json({
+      reports: [{ key: 'ungdata_2023.pdf', tittel: replacement.tittel, kind: 'file', banks: ['velferd'], entry: replacement }],
+    })))
+    const { user } = await renderApp()
+    await openSettingsRow(user, 'Administrer dokumentbank')
+    await deleteRow(user, 'Ungdata 2023')
+    await user.click(screen.getByRole('button', { name: '+ Fra andre dokumentbanker' }))
+    await user.click(await screen.findByRole('checkbox', { name: /Ungdata 2023 \(ny versjon\)/ }))
+    await user.click(screen.getByRole('button', { name: 'Legg til 1 rapport' }))
+    await screen.findByText('Ferdig')
+    await user.click(screen.getByText('Lukk', { selector: 'button' }))
+    await screen.findByText('Ungdata 2023 (ny versjon)')
+    await closeDrawer(user)
+    await waitFor(() => expect(screen.queryByText('Administrer dokumentbank')).not.toBeInTheDocument())
+    expect(writes).toEqual([
+      ['DELETE', 'ungdata', 'ungdata_2023.pdf'],
+      ['POST', 'ungdata', 'ungdata_2023.pdf'],
+      ['PUT', 'ungdata', 'ungdata_2023.pdf', 'Ungdata 2023'],
+    ])
+    // The metadata is back; the user is told the file itself may be the new one.
+    expect(alert.mock.calls[0]?.[0]).toMatch(/Ungdata 2023/)
   })
 
   it('reports a failed restore and keeps the panel open', async () => {

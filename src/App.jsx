@@ -4195,6 +4195,11 @@ function AdminView({ server, indexName, indexes, onSelectIndex, onBackToSearch, 
       const now = curMap.get(key)
       if (now && !was) jobs.push({ kind: 'del', key, label: now.tittel || key })
       else if (was && !now) jobs.push({ kind: 'add', key, entry: was, label: was.tittel || key })
+      // Deleted and added again under the same key (the same file name): put
+      // the original entry back over the replacement.
+      else if (was && now && JSON.stringify(was) !== JSON.stringify(now)) {
+        jobs.push({ kind: 'put', key, entry: was, label: was.tittel || key })
+      }
     }
     if (!jobs.length) { touchedRef.current = new Set(); return { ok: true } }
 
@@ -4206,8 +4211,8 @@ function AdminView({ server, indexName, indexes, onSelectIndex, onBackToSearch, 
       try {
         const res = job.kind === 'del'
           ? await apiFetch(entryUrl(job.key), { method: 'DELETE' })
-          : await apiFetch(entryUrl(), {
-            method: 'POST', headers: { 'Content-Type': 'application/json' },
+          : await apiFetch(job.kind === 'put' ? entryUrl(job.key) : entryUrl(), {
+            method: job.kind === 'put' ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(job.entry),
           })
         // Already undone (by an earlier attempt or another admin): the entry is
@@ -4222,7 +4227,14 @@ function AdminView({ server, indexName, indexes, onSelectIndex, onBackToSearch, 
       }
     }
     setRestoring(null)
-    if (!failed.length) return { ok: true }
+    // An upload under an existing file name replaced the file on the server;
+    // the entry is back, but the file may be the new one.
+    const replaced = jobs.filter(j => j.kind === 'put' && !failed.includes(j.label)).map(j => j.label)
+    const notice = replaced.length
+      ? 'Oppføringene er satt tilbake. Merk: disse ble lastet opp på nytt med samme filnavn, '
+        + 'og filen på serveren kan være den nye:\n' + replaced.map(t => `• ${t}`).join('\n')
+      : ''
+    if (!failed.length) return { ok: true, notice }
     load()
     return {
       ok: false,
@@ -6983,6 +6995,7 @@ export default function App() {
         window.alert(outcome.message)
         return false
       }
+      if (outcome?.notice) window.alert(outcome.notice)
       setAdminPending(false)
     }
     setView('search')
