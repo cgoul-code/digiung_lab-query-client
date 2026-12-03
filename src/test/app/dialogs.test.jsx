@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, it, expect, vi } from 'vitest'
-import { screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { server } from '../mocks/server.js'
 import * as fx from '../mocks/fixtures.js'
@@ -40,6 +40,17 @@ describe('dialogs (B2)', () => {
     await user.keyboard('{Escape}')
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(opener).toHaveFocus()
+  })
+
+  it('Escape that ends an IME composition does not close the dialog (review D #7)', async () => {
+    const { user } = await renderApp()
+    await user.click(screen.getByRole('button', { name: 'Innstillinger' }))
+    const dialog = screen.getByRole('dialog', { name: 'Innstillinger' })
+    fireEvent.keyDown(document.activeElement, { key: 'Escape', isComposing: true })
+    fireEvent.keyDown(document.activeElement, { key: 'Escape', keyCode: 229 })
+    expect(dialog).toBeInTheDocument()
+    fireEvent.keyDown(document.activeElement, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
   it('the documents panel is a dialog; Escape closes the editor on top first, then the panel', async () => {

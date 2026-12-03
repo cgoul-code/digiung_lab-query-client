@@ -62,6 +62,9 @@ export function useDialog(ref, open, onClose) {
 
     const onKey = (e) => {
       if (openDialogs[openDialogs.length - 1] !== self) return
+      // Escape while an IME is composing (Japanese, Chinese, some phone
+      // keyboards) cancels the composition - it must not close the dialog too.
+      if (e.isComposing || e.keyCode === 229) return
       if (e.key === 'Escape' && !e.defaultPrevented) {
         e.preventDefault()
         onCloseRef.current?.()
