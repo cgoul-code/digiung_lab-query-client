@@ -217,9 +217,7 @@ describe('admin against the phase B server contract', () => {
     const polls = []
     let entriesLoads = 0
     server.use(
-      http.post(api('/admin/reindex'), () => HttpResponse.json({
-        error: '«ungdata» bygges allerede. Vent til byggingen er ferdig.', code: 'build_running', job_id: 'running-1',
-      }, { status: 409 })),
+      http.post(api('/admin/reindex'), () => HttpResponse.json(fx.buildRunning('build', 'running-1'), { status: 409 })),
       http.get(api('/admin/reindex/:jobId'), ({ params, request }) => {
         if (params.jobId === 'pending') return HttpResponse.json(fx.reindexPending('ungdata'))
         const last = Number(new URL(request.url).searchParams.get('last'))
@@ -247,6 +245,35 @@ describe('admin against the phase B server contract', () => {
     await waitFor(() => expect(entriesLoads).toBeGreaterThan(loadsBefore), { timeout: 3000 })
     expect(polls[0][0]).toBe('running-1')
   })
+
+  // Review B #1: the busy marker can be a URL download or a bank delete, not
+  // a build. Following those reported a build that never ran.
+  for (const [kind, message] of [
+    ['materialize', /Kildene til dokumentbanken lastes fortsatt ned/],
+    ['delete', /Dokumentbanken holder på å bli slettet/],
+  ]) {
+    it(`does not follow a "${kind}" job as if it were a build`, async () => {
+      vi.spyOn(window, 'confirm').mockReturnValue(true)
+      const polled = []
+      server.use(
+        http.post(api('/admin/reindex'), () => HttpResponse.json(fx.buildRunning(kind), { status: 409 })),
+        http.get(api('/admin/reindex/:jobId'), ({ params }) => {
+          if (params.jobId === 'pending') return HttpResponse.json(fx.reindexPending('ungdata'))
+          polled.push(params.jobId)
+          return HttpResponse.json({ status: 'done', events: [], total: 0 })
+        }),
+      )
+      const { user } = await renderApp()
+      await openSettingsRow(user, 'Administrer dokumentbank')
+      await screen.findByText('Ungdata 2023')
+      await user.click(screen.getByRole('button', { name: 'Bygg dokumentbanken på nytt' }))
+      expect(await screen.findByText(message)).toBeInTheDocument()
+      await new Promise(r => setTimeout(r, 900))
+      expect(polled).toEqual([])
+      expect(screen.queryByText(/kjørte allerede/)).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Bygg dokumentbanken på nytt' })).toBeEnabled()
+    })
+  }
 
   it('shows a 429 too_many_jobs on build start', async () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true)

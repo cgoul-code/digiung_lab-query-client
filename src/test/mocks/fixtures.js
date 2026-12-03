@@ -148,8 +148,16 @@ export function reindexPending(indexName) {
   return { ok: true, total: adminEntries(indexName).entries.length, to_ingest: [], to_prune: 0 }
 }
 // POST /admin/reindex -> { job_id, mode }; GET /admin/reindex/<job_id>?last=N.
-// 409 {code: 'build_running', job_id} when the bank is already building,
-// 429 {code: 'too_many_jobs'} when too many builds run.
+// 409 {code: 'build_running', job_kind, job_id} when the bank is busy: job_kind
+// is 'build', 'materialize' (URL sources still downloading after the bank was
+// created) or 'delete' (job_id null). 429 {code: 'too_many_jobs'} when too
+// many builds run.
+export function buildRunning(jobKind, jobId = jobKind === 'delete' ? null : `${jobKind}-1`) {
+  return {
+    error: '«ungdata» bygges allerede. Vent til byggingen er ferdig.',
+    code: 'build_running', job_kind: jobKind, job_id: jobId,
+  }
+}
 export const reindexJobId = 'build-1'
 export const reindexEvents = [
   { event: 'start', total: 1, message: 'Starter' },

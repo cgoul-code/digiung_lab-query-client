@@ -2741,9 +2741,18 @@ function ReindexPanel({ server, indexName, onDone, onBusyChange, onRepaired, toI
       try {
         jobId = (await readJson(res)).job_id
       } catch (e) {
-        // This bank is already building (another tab or admin): follow that
-        // build instead of failing.
-        if (e.data?.code !== 'build_running' || !e.data.job_id) throw e
+        if (e.data?.code !== 'build_running') throw e
+        // The bank is busy. Only a real build (another tab or admin) is worth
+        // following; the same marker also covers the URL download after the
+        // bank was created and a bank delete, and following those would
+        // report a build that never ran.
+        const kind = e.data.job_kind
+        if (kind === 'materialize') {
+          throw new Error('Kildene til dokumentbanken lastes fortsatt ned fra nettet. '
+            + 'Vent til nedlastingen er ferdig, og prøv å bygge igjen om litt.')
+        }
+        if (kind === 'delete') throw new Error('Dokumentbanken holder på å bli slettet, og kan ikke bygges.')
+        if (kind !== 'build' || !e.data.job_id) throw e
         jobId = e.data.job_id
         setAttached(true)
       }
