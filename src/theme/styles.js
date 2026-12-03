@@ -60,3 +60,10 @@ export const inp = {
     return { ...inp.text, resize: 'vertical', minHeight: 60 }
   },
 }
+
+// The smallest comfortable touch target (WCAG 2.5.5, Apple HIG): applied to
+// primary actions on narrow screens.
+export const TAP = 44
+export function tapTarget(narrow) {
+  return narrow ? { minHeight: TAP, minWidth: TAP } : null
+}
