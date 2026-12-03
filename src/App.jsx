@@ -1,12 +1,23 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import {
+  addEntry, backfillManifest, createIndex, deleteEntry, deleteIndex, deriveEntryMetadata,
+  deriveFileMetadata, fetchEntries, fetchEntriesWithRetry, fetchEntryStats, fetchPendingWithRetry,
+  fetchReports, pollReindex, saveBankLabel, saveExampleQuestions, startReindex, updateEntry,
+  uploadEntry,
+} from './api/adminDocs.js'
+import { createSkill, deleteSkill, fetchAdminSkills, saveBankSkills, updateSkill } from './api/adminSkills.js'
+import {
+  composeTemplate, deleteQueryType, fetchAdminQueryTypes, saveBankQueryTypes, saveQueryType,
+  setQueryTypeBuiltin, suggestQueryType,
+} from './api/adminTemplates.js'
+import {
   cancelAggregate, POLL_RETRY_DELAYS, pollAggregate, PollFailed, querySkill, startAggregate,
 } from './api/aggregate.js'
 import {
   fetchBankLabels, fetchBankSkills, fetchExampleQuestions, fetchFilterOptions, fetchHealth,
   fetchIndexes, fetchIndexQueryTypes, fetchQueryTypes,
 } from './api/catalog.js'
-import { ApiError, apiFetch, fetchWithRetry, readJson } from './api/client.js'
+import { ApiError, apiFetch, readJson } from './api/client.js'
 import { webserverEndPoint } from './api/config.js'
 import { fetchAuthMe, fetchHistory, fetchMe, saveHistory } from './api/history.js'
 import { ADD_DOC_HELP, APP_INFO, PARAM_INFO, REINDEX_INFO } from './content/copy.js'
@@ -1593,11 +1604,7 @@ function AdminEntryRow({ entry, server, indexName, onSaved, onDeleted, onChanged
   const deriveMetadata = async () => {
     setDeriving(true); setErr('')
     try {
-      const url = `${server.replace(/\/$/, '')}/admin/derive-metadata`
-      const res = await apiFetch(url, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ index_name: indexName, key }),
-      })
+      const res = await deriveEntryMetadata(server.replace(/\/$/, ''), indexName, key)
       const data = await readJson(res)
       const m = data.metadata || {}
       setDraft(prev => {
@@ -1624,11 +1631,10 @@ function AdminEntryRow({ entry, server, indexName, onSaved, onDeleted, onChanged
     if (!confirm(`Erstatt URL-oppføringen «${entry.tittel || entrySource(entry)}» med filen «${selFile.name}»?\nDen opprinnelige URL-en beholdes som kilde_url for sitatlenker.`)) return
     setBusy(true); setErr('')
     try {
-      const url = `${server.replace(/\/$/, '')}/admin/entries?index_name=${encodeURIComponent(indexName)}`
       const fd = new FormData()
       fd.append('file', selFile)
       fd.append('replace_key', key)
-      const res = await apiFetch(url, { method: 'POST', body: fd })
+      const res = await uploadEntry(server.replace(/\/$/, ''), indexName, fd)
       await readJson(res)
       onChanged?.()
     } catch (e) { setErr(e.message); setBusy(false) }
@@ -1637,11 +1643,7 @@ function AdminEntryRow({ entry, server, indexName, onSaved, onDeleted, onChanged
   const save = async () => {
     setBusy(true); setErr('')
     try {
-      const url = `${server.replace(/\/$/, '')}/admin/entries?index_name=${encodeURIComponent(indexName)}&key=${encodeURIComponent(key)}`
-      const res = await apiFetch(url, {
-        method: 'PUT', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(draft),
-      })
+      const res = await updateEntry(server.replace(/\/$/, ''), indexName, key, draft)
       const data = await readJson(res)
       setEditingKey(null)
       onSaved(data.entry)
@@ -1653,8 +1655,7 @@ function AdminEntryRow({ entry, server, indexName, onSaved, onDeleted, onChanged
     if (!confirm(`Slette «${entry.tittel || entrySource(entry)}» fra listen?\n(Innholdet forsvinner fra dokumentbanken neste gang du oppdaterer den. Selve filen blir liggende på serveren.)`)) return
     setBusy(true); setDeleting(true); setErr('')
     try {
-      const url = `${server.replace(/\/$/, '')}/admin/entries?index_name=${encodeURIComponent(indexName)}&key=${encodeURIComponent(key)}`
-      const res = await apiFetch(url, { method: 'DELETE' })
+      const res = await deleteEntry(server.replace(/\/$/, ''), indexName, key)
       await readJson(res)
       onDeleted(key)   // row unmounts here
     } catch (e) { setErr(e.message); setBusy(false); setDeleting(false) }
@@ -1829,9 +1830,7 @@ function ReindexPanel({ server, indexName, onDone, onBusyChange, onRepaired, toI
   const repairManifest = async () => {
     setRepairing(true); setRepairMsg(''); setErr('')
     try {
-      const res = await apiFetch(
-        `${server.replace(/\/$/, '')}/admin/reindex/backfill-manifest?index_name=${encodeURIComponent(indexName)}`,
-        { method: 'POST' })
+      const res = await backfillManifest(server.replace(/\/$/, ''), indexName)
       const data = await readJson(res)
       const left = (data.still_unbuilt || []).length
       setRepairMsg(
@@ -1866,7 +1865,7 @@ function ReindexPanel({ server, indexName, onDone, onBusyChange, onRepaired, toI
     ;(async () => {
       try {
         const base = server.replace(/\/$/, '')
-        const res = await apiFetch(`${base}/admin/reindex/${savedJobId}?last=0`)
+        const res = await pollReindex(base, savedJobId, 0)
         if (cancelled) return
         if (res.status === 404) {
           try { localStorage.removeItem(storageKey) } catch { /* ignore */ }
@@ -1909,8 +1908,7 @@ function ReindexPanel({ server, indexName, onDone, onBusyChange, onRepaired, toI
     setBusy(true); setErr(''); setAttached(false); setJob({ status: 'running', events: [] })
     try {
       const base = server.replace(/\/$/, '')
-      const url = `${base}/admin/reindex?index_name=${encodeURIComponent(indexName)}&mode=${mode}`
-      const res = await apiFetch(url, { method: 'POST' })
+      const res = await startReindex(base, indexName, mode)
       let jobId
       try {
         jobId = (await readJson(res)).job_id
@@ -1939,7 +1937,7 @@ function ReindexPanel({ server, indexName, onDone, onBusyChange, onRepaired, toI
   const poll = async (jobId) => {
     try {
       const base = server.replace(/\/$/, '')
-      const res = await apiFetch(`${base}/admin/reindex/${jobId}?last=${eventCountRef.current}`)
+      const res = await pollReindex(base, jobId, eventCountRef.current)
       if (res.status === 404) {
         // The server lost the job — almost always an instance restart. The work
         // isn't lost with it: the manifest is only written after each batch is
@@ -2462,7 +2460,7 @@ function BulkAddPanel({ server, indexName, entries, files, scanned, unsupported,
   const deriveFields = async (base, file) => {
     const fd = new FormData()
     fd.append('file', file)
-    const res = await apiFetch(`${base}/admin/derive-metadata`, { method: 'POST', body: fd })
+    const res = await deriveFileMetadata(base, fd)
     const data = await readJson(res)
     return data.metadata || {}
   }
@@ -2495,8 +2493,7 @@ function BulkAddPanel({ server, indexName, entries, files, scanned, unsupported,
         if (!meta.tittel) fd.set('tittel', titleFromFilename(file.name))
         // No overwrite flag: a duplicate that slipped past the pre-filter is
         // reported back as failed rather than silently replacing what's there.
-        const res = await apiFetch(`${base}/admin/entries?index_name=${encodeURIComponent(indexName)}`,
-          { method: 'POST', body: fd })
+        const res = await uploadEntry(base, indexName, fd)
         const data = await readJson(res)
         if (data.entry) added.push(data.entry)
       } catch (e) {
@@ -2758,10 +2755,7 @@ function ExampleQuestions({ server, indexName, onChanged }) {
   const save = async () => {
     setBusy(true); setErr(''); setMsg('')
     try {
-      const res = await apiFetch(`${base}/admin/example-questions/${encodeURIComponent(indexName)}`, {
-        method: 'PUT', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ questions: clean }),
-      })
+      const res = await saveExampleQuestions(base, indexName, clean)
       const data = await readJson(res).catch(e => {
         if (e.status === 404 && !e.data) throw new ApiError('Serveren har ikke støtte for eksempelspørsmål ennå.', 404)
         throw e
@@ -2855,7 +2849,7 @@ function AddExistingReports({ server, indexName, entries, onAdded, onClose }) {
   useEffect(() => {
     let cancelled = false
     const base = server.replace(/\/$/, '')
-    apiFetch(`${base}/admin/reports`)
+    fetchReports(base)
       .then(readJson)
       .then(d => { if (!cancelled) setReports(d.reports || []) })
       .catch(() => { if (!cancelled) setReports([]) })
@@ -2891,10 +2885,7 @@ function AddExistingReports({ server, indexName, entries, onAdded, onClose }) {
       setProgress({ done: i, total: chosen.length })
       const r = chosen[i]
       try {
-        const res = await apiFetch(`${base}/admin/entries?index_name=${encodeURIComponent(indexName)}`, {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(r.entry),
-        })
+        const res = await addEntry(base, indexName, r.entry)
         if (res.status === 409) { skipped++; continue }
         const data = await readJson(res)
         if (data.entry) added.push(data.entry)
@@ -3028,7 +3019,7 @@ function AdminView({ server, indexName, indexes, onSelectIndex, onBackToSearch, 
     setAllReports(null); setSelectedKeys(new Set()); setReportSearch('')
     setSelectedQTs(new Set(defaultQueryTypeKeys()))
     const base = server.replace(/\/$/, '')
-    apiFetch(`${base}/admin/reports`)
+    fetchReports(base)
       .then(readJson)
       .then(d => { if (!cancelled) setAllReports(d.reports || []) })
       .catch(() => { if (!cancelled) setAllReports([]) })
@@ -3061,7 +3052,7 @@ function AdminView({ server, indexName, indexes, onSelectIndex, onBackToSearch, 
     const tick = async () => {
       if (finished) return
       try {
-        const r = await apiFetch(`${base}/admin/reindex/${encodeURIComponent(jobId)}?last=${last}`)
+        const r = await pollReindex(base, encodeURIComponent(jobId), last)
         if (finished) return
         if (r.status === 404) {
           finish({ status: 'error', message: 'nedlastingsjobben finnes ikke lenger på serveren (den kan ha startet på nytt)' })
@@ -3117,17 +3108,11 @@ function AdminView({ server, indexName, indexes, onSelectIndex, onBackToSearch, 
       const base = server.replace(/\/$/, '')
       const chosen = (allReports || []).filter(r => selectedKeys.has(r.key)).map(r => r.entry)
       const query_types = QUERY_TYPES.filter(qt => selectedQTs.has(qt.key)).map(qt => qt.key)
-      const res  = await apiFetch(`${base}/admin/indexes`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, entries: chosen, query_types }),
-      })
+      const res  = await createIndex(base, { name, entries: chosen, query_types })
       const data = await readJson(res)
 
       if (label !== name) {
-        const lres = await apiFetch(`${base}/admin/bank-labels/${encodeURIComponent(name)}`, {
-          method: 'PUT', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ label }),
-        })
+        const lres = await saveBankLabel(base, name, label)
         const ldata = await readJson(lres).catch(e => ({ error: e.message }))
         if (lres.ok) {
           onBankRenamed?.(name, ldata.label)
@@ -3194,11 +3179,7 @@ function AdminView({ server, indexName, indexes, onSelectIndex, onBackToSearch, 
     setRenameBusy(true); setRenameErr('')
     try {
       const base = server.replace(/\/$/, '')
-      const res = await apiFetch(`${base}/admin/bank-labels/${encodeURIComponent(indexName)}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ label: renameValue }),
-      })
+      const res = await saveBankLabel(base, indexName, renameValue)
       const data = await readJson(res)
       onBankRenamed?.(indexName, data.label)
       setRenameOpen(false)
@@ -3213,10 +3194,7 @@ function AdminView({ server, indexName, indexes, onSelectIndex, onBackToSearch, 
     setDeleteBusy(true); setDeleteErr('')
     try {
       const base = server.replace(/\/$/, '')
-      const q = encodeURIComponent(indexName)
-      // The endpoint wants the name twice — a mistargeted call fails instead of
-      // wiping the wrong bank.
-      const res = await apiFetch(`${base}/admin/indexes?index_name=${q}&confirm=${q}`, { method: 'DELETE' })
+      const res = await deleteIndex(base, indexName)
       const data = await readJson(res)
       setDeleteOpen(false)
       setDeleteName('')
@@ -3240,8 +3218,7 @@ function AdminView({ server, indexName, indexes, onSelectIndex, onBackToSearch, 
     if (!indexName) { setUnbuiltKeys(new Set()); setToPrune(0); return }
     try {
       const base = server.replace(/\/$/, '')
-      const res = await fetchWithRetry(
-        `${base}/admin/reindex/pending?index_name=${encodeURIComponent(indexName)}`)
+      const res = await fetchPendingWithRetry(base, indexName)
       if (!res?.ok) return
       const data = await readJson(res)
       setUnbuiltKeys(new Set(data.to_ingest || []))
@@ -3263,9 +3240,7 @@ function AdminView({ server, indexName, indexes, onSelectIndex, onBackToSearch, 
     setListLoading(true)
     try {
       const base = server.replace(/\/$/, '')
-      const res = await fetchWithRetry(
-        `${base}/admin/entries?index_name=${encodeURIComponent(forIndex)}`,
-        undefined,
+      const res = await fetchEntriesWithRetry(base, forIndex,
         { onWait: (i, n) => { if (!stale()) setWaiting(`Får ikke kontakt med serveren — prøver igjen (${i}/${n})…`) } },
       )
       const data = await readJson(res).catch(e => e)
@@ -3324,13 +3299,10 @@ function AdminView({ server, indexName, indexes, onSelectIndex, onBackToSearch, 
     }
     const target = snap.index
     const base = server.replace(/\/$/, '')
-    const entryUrl = (key) =>
-      `${base}/admin/entries?index_name=${encodeURIComponent(target)}`
-      + (key ? `&key=${encodeURIComponent(key)}` : '')
 
     let current
     try {
-      const res = await apiFetch(entryUrl())
+      const res = await fetchEntries(base, target)
       const data = await readJson(res)
       current = data.entries || []
     } catch (e) {
@@ -3364,11 +3336,10 @@ function AdminView({ server, indexName, indexes, onSelectIndex, onBackToSearch, 
       setRestoring({ done: i, total: jobs.length })
       try {
         const res = job.kind === 'del'
-          ? await apiFetch(entryUrl(job.key), { method: 'DELETE' })
-          : await apiFetch(job.kind === 'put' ? entryUrl(job.key) : entryUrl(), {
-            method: job.kind === 'put' ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(job.entry),
-          })
+          ? await deleteEntry(base, target, job.key)
+          : job.kind === 'put'
+            ? await updateEntry(base, target, job.key, job.entry)
+            : await addEntry(base, target, job.entry)
         // Already undone (by an earlier attempt or another admin): the entry is
         // gone (404 on delete) or back (409 on re-add).
         const alreadyDone = (job.kind === 'del' && res.status === 404)
@@ -3474,7 +3445,7 @@ function AdminView({ server, indexName, indexes, onSelectIndex, onBackToSearch, 
     if (!indexName || !entries) return
     let cancelled = false
     const base = server.replace(/\/$/, '')
-    apiFetch(`${base}/admin/entries/stats?index_name=${encodeURIComponent(indexName)}`)
+    fetchEntryStats(base, indexName)
       .then(readJson)
       .then(d => { if (!cancelled) setPageStats(d.pages || {}) })
       .catch(() => { if (!cancelled) setPageStats({}) })   // an older server, or none
@@ -4520,10 +4491,7 @@ function TemplateWizard({ base, initial, onCancel, onDone }) {
   const compose = async () => {
     setBusy(true); setErr(''); setPreview(null)
     try {
-      const res = await apiFetch(`${base}/admin/query-types/compose`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ wizard: payload() }),
-      })
+      const res = await composeTemplate(base, payload())
       const data = await readJson(res)
       setPreview(data)
     } catch (e) { setErr(e.message) } finally { setBusy(false) }
@@ -4554,14 +4522,7 @@ function TemplateWizard({ base, initial, onCancel, onDone }) {
   const save = async () => {
     setBusy(true); setErr('')
     try {
-      const url = editingKey
-        ? `${base}/admin/query-types/${encodeURIComponent(editingKey)}`
-        : `${base}/admin/query-types`
-      const res = await apiFetch(url, {
-        method: editingKey ? 'PUT' : 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...meta, wizard: payload() }),
-      })
+      const res = await saveQueryType(base, editingKey, { ...meta, wizard: payload() })
       await readJson(res)
       await onDone()
     } catch (e) { setErr(e.message); setBusy(false) }
@@ -4886,7 +4847,7 @@ function SkillsAdmin({ server, indexes, currentIndex, onBackToSearch, onChanged,
   const load = useCallback(async () => {
     setErr('')
     try {
-      const res = await apiFetch(`${base}/admin/skills`)
+      const res = await fetchAdminSkills(base)
       const data = await readJson(res)
       setSkills(data.skills || [])
     } catch (e) { setErr(e.message); setSkills([]) }
@@ -4898,11 +4859,8 @@ function SkillsAdmin({ server, indexes, currentIndex, onBackToSearch, onChanged,
     setBankPick(new Set((skills || []).filter(s => (s.banks || []).includes(bank)).map(s => s.key)))
   }, [skills, bank])
 
-  const call = async (url, method, body) => {
-    const res = await apiFetch(url, {
-      method, headers: { 'Content-Type': 'application/json' },
-      body: body ? JSON.stringify(body) : undefined,
-    })
+  const call = async (request) => {
+    const res = await request
     const data = await readJson(res)
     return data
   }
@@ -4915,7 +4873,7 @@ function SkillsAdmin({ server, indexes, currentIndex, onBackToSearch, onChanged,
   }
 
   const saveBank = () => run(
-    () => call(`${base}/admin/index-skills/${encodeURIComponent(bank)}`, 'PUT', { skills: [...bankPick] }),
+    () => call(saveBankSkills(base, bank, [...bankPick])),
     `Lagret. «${bankName(bank)}» tilbyr ${bankPick.size} ${bankPick.size === 1 ? 'skill' : 'skills'}.`)
 
   const saveDraft = () => run(async () => {
@@ -4924,14 +4882,14 @@ function SkillsAdmin({ server, indexes, currentIndex, onBackToSearch, onChanged,
       throw new Error('Antall tekstbiter må være et heltall fra 1 til 50.')
     }
     const body = { label: draft.label, description: draft.description, top_k: topK, dialog: !!draft.dialog, prompt: draft.prompt }
-    if (editing) await call(`${base}/admin/skills/${encodeURIComponent(editing)}`, 'PUT', body)
-    else await call(`${base}/admin/skills`, 'POST', { ...body, banks: bank ? [bank] : [] })
+    if (editing) await call(updateSkill(base, editing, body))
+    else await call(createSkill(base, { ...body, banks: bank ? [bank] : [] }))
     setEditing(null)
   }, editing ? 'Skillen er lagret.' : (bank ? `Skillen er opprettet og slått på for «${bankName(bank)}».` : 'Skillen er opprettet.'))
 
   const remove = (s) => {
     if (!confirm(`Slette skillen «${s.label}»? Den forsvinner fra alle dokumentbanker.`)) return
-    run(() => call(`${base}/admin/skills/${encodeURIComponent(s.key)}`, 'DELETE'), 'Skillen er slettet.')
+    run(() => call(deleteSkill(base, s.key)), 'Skillen er slettet.')
   }
 
   // Each file becomes a skill of its own, switched on for the bank in view.
@@ -4939,7 +4897,7 @@ function SkillsAdmin({ server, indexes, currentIndex, onBackToSearch, onChanged,
     for (const f of files) {
       const markdown = await f.text()
       const label = f.name.replace(/\.(md|markdown|txt)$/i, '')
-      await call(`${base}/admin/skills`, 'POST', { markdown, banks: bank ? [bank] : [], ...(/^---/.test(markdown.trim()) || /^#\s/m.test(markdown) ? {} : { label }) })
+      await call(createSkill(base, { markdown, banks: bank ? [bank] : [], ...(/^---/.test(markdown.trim()) || /^#\s/m.test(markdown) ? {} : { label }) }))
     }
   }, files.length === 1 ? 'Skillen er lastet opp.' : `${files.length} skills er lastet opp.`)
 
@@ -5118,10 +5076,7 @@ function AnalysisAdmin({ server, indexes, currentIndex, onBackToSearch, onChange
   const suggest = async () => {
     setSuggesting(true); setErr('')
     try {
-      const res = await apiFetch(`${base}/admin/query-types/suggest`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ label: form.label, description: form.description }),
-      })
+      const res = await suggestQueryType(base, form.label, form.description)
       const data = await readJson(res)
       setForm(f => ({
         ...f,
@@ -5144,7 +5099,7 @@ function AnalysisAdmin({ server, indexes, currentIndex, onBackToSearch, onChange
   const load = useCallback(async () => {
     setErr('')
     try {
-      const res = await apiFetch(`${base}/admin/query-types`)
+      const res = await fetchAdminQueryTypes(base)
       const data = await readJson(res)
       setTypes((data.query_types || []).map(r => ({
         ...r,
@@ -5193,10 +5148,7 @@ function AnalysisAdmin({ server, indexes, currentIndex, onBackToSearch, onChange
     if (!bank || !bankPick) return
     setBusy(true); setErr(''); setBankMsg('')
     try {
-      const res = await apiFetch(`${base}/admin/index-query-types/${encodeURIComponent(bank)}`, {
-        method: 'PUT', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ query_types: [...(bankPick || [])] }),
-      })
+      const res = await saveBankQueryTypes(base, bank, [...(bankPick || [])])
       const data = await readJson(res)
       setBankMsg(data.using_defaults
         ? 'Lagret. Banken bruker nå standardreglene for hver mal.'
@@ -5211,10 +5163,7 @@ function AnalysisAdmin({ server, indexes, currentIndex, onBackToSearch, onChange
   const create = async () => {
     setBusy(true); setErr('')
     try {
-      const res = await apiFetch(`${base}/admin/query-types`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(form),
-      })
+      const res = await saveQueryType(base, null, form)
       await readJson(res)
       setCreating(false)
       setForm({
@@ -5228,10 +5177,7 @@ function AnalysisAdmin({ server, indexes, currentIndex, onBackToSearch, onChange
   const save = async () => {
     setBusy(true); setErr('')
     try {
-      const res = await apiFetch(`${base}/admin/query-types/${encodeURIComponent(editing)}`, {
-        method: 'PUT', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(draft),
-      })
+      const res = await saveQueryType(base, editing, draft)
       await readJson(res)
       setEditing(null)
       await after()
@@ -5243,10 +5189,7 @@ function AnalysisAdmin({ server, indexes, currentIndex, onBackToSearch, onChange
   const setBuiltin = async (row, builtin) => {
     setBusy(true); setErr('')
     try {
-      const res = await apiFetch(`${base}/admin/query-types/${encodeURIComponent(row.key)}/builtin`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ builtin }),
-      })
+      const res = await setQueryTypeBuiltin(base, row.key, builtin)
       await readJson(res)
       await after()
     } catch (e) { setErr(e.message) } finally { setBusy(false) }
@@ -5259,7 +5202,7 @@ function AnalysisAdmin({ server, indexes, currentIndex, onBackToSearch, onChange
     if (!window.confirm(what)) return
     setBusy(true); setErr('')
     try {
-      const res = await apiFetch(`${base}/admin/query-types/${encodeURIComponent(row.key)}`, { method: 'DELETE' })
+      const res = await deleteQueryType(base, row.key)
       await readJson(res)
       await after()
     } catch (e) { setErr(e.message) } finally { setBusy(false) }
