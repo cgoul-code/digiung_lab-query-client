@@ -61,10 +61,15 @@ export const healthLoading = {
 export const meAnonymous = { user: null }
 export const historyAnonymous = { history: [], user: null }
 
-// GET /skills?index_name=... -> the bank's skills, no prompts
+// GET /skills?index_name=... -> the bank's skills, with the number of passages
+// each searches up, its prompt and the fixed text the server adds after it
+export const skillFixedText = 'Svar bare ut fra utdragene. Henvis til kildene med [n].'
 export const skillsByIndex = {
   ungdata: [
-    { key: 'oppsummer', label: 'Oppsummering', description: 'Kort svar med kildehenvisninger', dialog: false },
+    {
+      key: 'oppsummer', label: 'Oppsummering', description: 'Kort svar med kildehenvisninger', dialog: false,
+      top_k: 6, prompt: 'Oppsummer det dokumentene sier om spørsmålet, kort og presist.', fixed: skillFixedText,
+    },
   ],
   velferd: [],
 }

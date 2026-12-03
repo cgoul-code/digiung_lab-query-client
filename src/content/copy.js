@@ -25,6 +25,10 @@ export const PARAM_INFO = {
     'Chunks per doc styrer hvor mange tekstbiter som hentes fra hvert enkelt dokument før ekstraksjonen kjøres. Aggregert analyse besøker alle dokumentene uansett, så denne innstillingen bestemmer dybden per dokument — ikke bredden i materialet. Bitene velges fortsatt etter relevans, men innenfor ett dokument om gangen.',
     'Høy verdi gir et mer fullstendig bilde av hvert dokument, men analysen tar lengre tid og koster mer, siden hele materialet gjennomgås. Standard er 8. Lange rapporter tåler en høyere verdi; er dokumentene korte, er det lite å hente på å skru opp.',
   ],
+  skill_top_k: [
+    'Antall utdrag er hvor mange tekstbiter skillen søker opp i hele dokumentbanken og leser før den svarer. Bitene velges etter hvor godt de passer til spørsmålet, uansett hvilket dokument de står i, og hver bit kan bli en nummerert kilde i svaret.',
+    'Flere utdrag gir et bredere grunnlag, men svaret tar lengre tid, og flere av bitene passer dårlig til spørsmålet — det kan gi mer støy i svaret. Færre utdrag gir et raskere og mer spisset svar. Standardverdien er den skillen er satt opp med, og den gjelder igjen når du bytter skill eller dokumentbank.',
+  ],
 }
 
 // Step-by-step help for the admin view. Two phases matter here: registering the

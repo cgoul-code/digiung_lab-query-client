@@ -36,7 +36,7 @@ describe('skills', () => {
     expect(screen.getByText(/Unge bruker mer tid på skjerm enn før/)).toBeInTheDocument()
     expect(screen.getByText('Kilder (2)')).toBeInTheDocument()
     expect(screen.getByText('2 tekstbiter fra banken')).toBeInTheDocument()
-    expect(sent).toEqual({ skill: 'oppsummer', question: 'Hva med skjermtid?', index_name: 'ungdata', language: 'no' })
+    expect(sent).toEqual({ skill: 'oppsummer', question: 'Hva med skjermtid?', index_name: 'ungdata', language: 'no', top_k: 6 })
 
     // Saved to the samtalelogg in localStorage and listed in the sidebar.
     const stored = JSON.parse(window.localStorage.getItem('digiung_lab.history'))

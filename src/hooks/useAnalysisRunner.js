@@ -13,7 +13,7 @@ export const RESULTS_ID = 'analysis-results'
 // Running an analysis or a skill question: the question, the run's status,
 // the result cards, the skill samtale, and cancelling.
 export function useAnalysisRunner({
-  server, healthRef, activeSkill, queryType, chunksPerDoc, includeAggregate, language, nPersonas,
+  server, healthRef, activeSkill, skillTopK, queryType, chunksPerDoc, includeAggregate, language, nPersonas,
   selectedIndexRef, activeFiltersRef, bankSkills, saveConversation, setActiveConvId, docCount,
 }) {
   const [question, setQuestion]         = useState('')
@@ -297,7 +297,8 @@ export function useAnalysisRunner({
       setResults(prev => [{ ...head, _loading: true }, ...prev])
     }
     try {
-      const body = { skill: activeSkill, question: q, index_name: index, language }
+      // The number of passages from «Analysedybde», on every turn of a samtale.
+      const body = { skill: activeSkill, question: q, index_name: index, language, top_k: skillTopK }
       if (Object.keys(filters).length) {
         body.filters = Object.fromEntries(Object.entries(filters).map(([k, vals]) => [k, vals.join(';')]))
       }
