@@ -74,3 +74,24 @@ export async function readJson(res) {
   }
   return data
 }
+
+// A server that is still loading its indexes refuses connections outright, so
+// the fetch throws rather than returning a status. Both that and a 502/503/504
+// mean «not up yet» — worth waiting for, unlike a 404 or a 400.
+export async function fetchWithRetry(url, options, { attempts = 5, onWait } = {}) {
+  let delay = 800
+  for (let i = 1; i <= attempts; i++) {
+    let res = null
+    try {
+      res = await apiFetch(url, options)
+      if (res.status !== 502 && res.status !== 503 && res.status !== 504) return res
+    } catch (e) {
+      if (i === attempts) throw e
+    }
+    if (i === attempts) return res
+    onWait?.(i, attempts)
+    await new Promise(r => setTimeout(r, delay))
+    delay = Math.min(delay * 2, 6000)
+  }
+  return null
+}

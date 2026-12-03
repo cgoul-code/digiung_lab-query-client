@@ -1,7 +1,7 @@
-// Unit tests for the fetch helpers in src/api.js (audit M1, server phase B
+// Unit tests for the fetch helpers in src/api/client.js (audit M1, server phase B
 // error contract).
 import { describe, it, expect, vi } from 'vitest'
-import { ApiError, apiFetch, readJson } from '../api.js'
+import { ApiError, apiFetch, readJson } from '../api/client.js'
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), {
   status, headers: { 'Content-Type': 'application/json' },

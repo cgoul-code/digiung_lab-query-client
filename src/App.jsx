@@ -1,5 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { ApiError, apiFetch, readJson } from './api.js'
+import { POLL_RETRY_DELAYS, PollFailed } from './api/aggregate.js'
+import { ApiError, apiFetch, fetchWithRetry, readJson } from './api/client.js'
+import { webserverEndPoint } from './api/config.js'
 import { ADD_DOC_HELP, APP_INFO, PARAM_INFO, REINDEX_INFO } from './content/copy.js'
 import { EXAMPLE_QUESTIONS, MAX_EXAMPLE_QUESTIONS } from './content/examples.js'
 import {
@@ -42,12 +44,6 @@ function LoadingDots() {
   }, [])
   return <span style={{ letterSpacing: 1 }}>{'•'.repeat(dots)}<span style={{ opacity: 0 }}>{'•'.repeat(3 - dots)}</span></span>
 }
-
-// VITE_API_BASE_URL overrides the default (used by tests/e2e and for pointing a
-// build at another API). Without it the behaviour is unchanged.
-const webserverEndPoint = import.meta.env.VITE_API_BASE_URL || (import.meta.env.DEV
-  ? 'http://localhost:80'
-  : 'https://lab-document-query-g6djhxfnajdjgmbr.swedencentral-01.azurewebsites.net');
 
 // Coverage is the whole claim the tool makes, so it is set as a figure rather
 // than as a line of grey meta text under the question.
@@ -960,27 +956,6 @@ function StructuredItem({ item, fields }) {
   )
 }
 
-// A server that is still loading its indexes refuses connections outright, so
-// the fetch throws rather than returning a status. Both that and a 502/503/504
-// mean «not up yet» — worth waiting for, unlike a 404 or a 400.
-async function fetchWithRetry(url, options, { attempts = 5, onWait } = {}) {
-  let delay = 800
-  for (let i = 1; i <= attempts; i++) {
-    let res = null
-    try {
-      res = await apiFetch(url, options)
-      if (res.status !== 502 && res.status !== 503 && res.status !== 504) return res
-    } catch (e) {
-      if (i === attempts) throw e
-    }
-    if (i === attempts) return res
-    onWait?.(i, attempts)
-    await new Promise(r => setTimeout(r, delay))
-    delay = Math.min(delay * 2, 6000)
-  }
-  return null
-}
-
 // One document's contribution to one finding: what was pulled out of it, and
 // the passages it was pulled from.
 function FindingSource({ source, entry, spec }) {
@@ -1313,11 +1288,6 @@ function ProgressBar({ index, total, tittel, nodeMessage }) {
     </div>
   )
 }
-
-// Waits between retries of a failed aggregate poll; one entry per retry.
-const POLL_RETRY_DELAYS = [800, 1600, 3200]
-// A poll failure with a message meant for the user as is.
-class PollFailed extends Error {}
 
 // The report is generated from the finished job, which the server keeps in
 // memory for an hour (JOB_TTL_SECONDS) and forgets on restart. Fetching it
