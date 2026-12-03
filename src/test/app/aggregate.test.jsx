@@ -294,6 +294,23 @@ describe('locked controls during a run (H8)', () => {
     expect(bankSelect).toHaveValue('ungdata')
   })
 
+  // Review B #7: the status line sat inside the inert row (hidden from screen
+  // readers), focus fell to the page, and the filter drawer stayed usable.
+  it('keeps the status readable, moves focus to it, and locks the drawers', async () => {
+    runForever()
+    const { user } = await renderApp()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Analyser' })).toBeEnabled())
+    await user.click(screen.getByText('Analysedybde'))
+    await user.type(screen.getByLabelText('Spørsmål til dokumentene'), 'Skjermtid{Enter}')
+    await screen.findByText('kjører…')
+    const status = screen.getByRole('status')
+    expect(status.closest('[inert]')).toBeNull()
+    await waitFor(() => expect(document.activeElement).toBe(status))
+    expect(screen.getByText('Chunks per doc').closest('[inert]')).not.toBeNull()
+    // The run was not cancelled by the Enter that started it.
+    expect(screen.getByRole('button', { name: 'Avbryt' })).toBeInTheDocument()
+  })
+
   it('locks the samtalelogg so opening an entry cannot orphan the run', async () => {
     window.localStorage.setItem('digiung_lab.history', JSON.stringify([fx.historyEntry({ id: 'old', question: 'Gammel analyse' })]))
     runForever()

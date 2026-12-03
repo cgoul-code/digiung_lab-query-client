@@ -7478,6 +7478,13 @@ export default function App() {
     return result
   }, [entries, options, draft])
 
+  // Starting a run locks the question field (inert), which drops its focus to
+  // the page. Move it to the status line, which reports the run's progress.
+  // Not to «Avbryt»: the Enter that started the run (or its auto-repeat)
+  // would then press it.
+  const statusRef = useRef(null)
+  useEffect(() => { if (loading) statusRef.current?.focus({ preventScroll: true }) }, [loading])
+
   const cancelRun = async () => {
     cancelRef.current.cancelled = true
     const { controller, jobId } = cancelRef.current
@@ -8156,12 +8163,16 @@ export default function App() {
           </div>
 
           {/* Options row: filters + advanced */}
-          <div style={{ display: 'flex', gap: 18, marginTop: 14, flexWrap: 'wrap', ...lockedWhile(loading) }} inert={loading || undefined} aria-disabled={loading || undefined}>
-            <SectionToggle open={filtersOpen} onToggle={() => setFiltersOpen(p => !p)} label="Filtre" badge={activeCount} />
-            <SectionToggle open={advancedOpen} onToggle={() => setAdvancedOpen(p => !p)} label="Analysedybde" />
-            <SectionToggle open={promptsOpen} onToggle={() => setPromptsOpen(p => !p)} label="Se instruksjonene" />
+          <div style={{ display: 'flex', gap: 18, marginTop: 14, flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', ...lockedWhile(loading) }} inert={loading || undefined} aria-disabled={loading || undefined}>
+              <SectionToggle open={filtersOpen} onToggle={() => setFiltersOpen(p => !p)} label="Filtre" badge={activeCount} />
+              <SectionToggle open={advancedOpen} onToggle={() => setAdvancedOpen(p => !p)} label="Analysedybde" />
+              <SectionToggle open={promptsOpen} onToggle={() => setPromptsOpen(p => !p)} label="Se instruksjonene" />
+            </div>
+            {/* Outside the locked area: run progress and errors must stay
+                readable for screen readers while a run is active. */}
             {status && (
-              <div style={{
+              <div ref={statusRef} tabIndex={-1} role="status" aria-live="polite" style={{
                 marginLeft: 'auto',
                 fontSize: 12,
                 color: statusErr ? C.danger : C.textMute,
@@ -8175,6 +8186,9 @@ export default function App() {
             )}
           </div>
 
+          {/* Filters and analysis depth apply to the next run, so they are
+              locked while one is active. */}
+          <div style={lockedWhile(loading) || undefined} inert={loading || undefined} aria-disabled={loading || undefined}>
           {/* Filters drawer */}
           {optionsErr && <div style={{ fontSize: 12, color: C.danger, marginTop: 6 }}>{optionsErr}</div>}
           {filtersOpen && (
@@ -8200,6 +8214,7 @@ export default function App() {
               </div>
             </div>
           )}
+          </div>
 
           {/* Instructions drawer — sits below, as its own thing */}
           {promptsOpen && (
