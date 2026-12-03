@@ -164,3 +164,48 @@ describe('admin rollback on close (H1)', () => {
     expect(screen.getByText('Administrer dokumentbank')).toBeInTheDocument()
   })
 })
+
+// Audit H3: creating a bank seeded with URL sources polls a download job
+// (GET /admin/reindex/<job>) that used to run forever on errors and after the
+// panel was closed.
+describe('new bank URL download polling (H3)', () => {
+  async function startCreate(user, pollHandler) {
+    let polls = 0
+    server.use(
+      http.post(api('/admin/indexes'), () => HttpResponse.json({ ok: true, name: 'testbank', materialize_job_id: 'mat-1' })),
+      http.get(api('/admin/reindex/:jobId'), (ctx) => {
+        // The same path pattern also matches /admin/reindex/pending.
+        if (ctx.params.jobId !== 'mat-1') return HttpResponse.json(fx.reindexPending('testbank'))
+        polls++
+        return pollHandler(ctx)
+      }),
+    )
+    await openSettingsRow(user, 'Administrer dokumentbank')
+    await user.click(await screen.findByRole('button', { name: '+ Ny dokumentbank' }))
+    await user.type(screen.getByPlaceholderText('f.eks. Helsenorge-artikler'), 'testbank')
+    await user.click(screen.getByRole('button', { name: 'Opprett' }))
+    return () => polls
+  }
+
+  it('stops on a 404 and shows an error', async () => {
+    const { user } = await renderApp()
+    const polls = await startCreate(user, () => HttpResponse.json({ error: 'Job not found' }, { status: 404 }))
+    expect(await screen.findByText(/nedlasting av URL-kilder feilet: .*finnes ikke lenger/)).toBeInTheDocument()
+    const n = polls()
+    await new Promise(r => setTimeout(r, 1000))
+    expect(polls()).toBe(n)
+    expect(screen.getByRole('button', { name: 'Opprett' })).toBeEnabled()
+  })
+
+  it('stops polling when the panel is closed', async () => {
+    const { user } = await renderApp()
+    const polls = await startCreate(user, () => HttpResponse.json({ status: 'running', events: [], total: 0 }))
+    await waitFor(() => expect(polls()).toBeGreaterThan(0))
+    const backdrop = screen.getByText('Administrer dokumentbank').closest('aside').parentElement
+    await user.pointer({ keys: '[MouseLeft]', target: backdrop })
+    await waitFor(() => expect(screen.queryByText('Ny dokumentbank')).not.toBeInTheDocument())
+    const n = polls()
+    await new Promise(r => setTimeout(r, 1800))
+    expect(polls()).toBe(n)
+  })
+})

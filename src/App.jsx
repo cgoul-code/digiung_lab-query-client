@@ -3742,6 +3742,11 @@ function AddExistingReports({ server, indexName, entries, onAdded, onClose }) {
 // A bank's storage key from the name the user typed: kept as typed when it is
 // already a valid key, otherwise lower-cased with æ/ø/å spelled out, other
 // accents stripped and anything else collapsed to "_".
+// How long the URL download after creating a bank is followed, and how many
+// failed polls in a row end it.
+const MATERIALIZE_TIMEOUT_MS = 15 * 60 * 1000
+const MATERIALIZE_MAX_FAILURES = 5
+
 function bankKeyFromLabel(label) {
   if (/^[A-Za-z0-9_-]+$/.test(label)) return label
   return label.toLowerCase()
@@ -3786,29 +3791,63 @@ function AdminView({ server, indexName, indexes, onSelectIndex, onBackToSearch, 
   }, [creatingIndex, server])
 
   // Poll a materialize (URL→PDF) background job until it finishes, streaming a
-  // human-readable status line. Resolves with the final summary.
+  // human-readable status line. Resolves with the final summary, or with
+  // { status: 'error' } once the job is gone, the server keeps failing or it
+  // takes too long, or { status: 'cancelled' } when the panel goes away.
+  const materializeStopRef = useRef(null)
+  useEffect(() => () => materializeStopRef.current?.(), [])
+  useEffect(() => { if (!creatingIndex) materializeStopRef.current?.() }, [creatingIndex])
   const pollMaterialize = (jobId) => new Promise((resolve) => {
     const base = server.replace(/\/$/, '')
+    const deadline = Date.now() + MATERIALIZE_TIMEOUT_MS
     let last = 0
+    let failures = 0
+    let timer = null
+    let finished = false
     let final = { status: 'done', converted: 0, failed: 0 }
+    const finish = (summary) => {
+      if (finished) return
+      finished = true
+      clearTimeout(timer)
+      materializeStopRef.current = null
+      resolve(summary)
+    }
+    materializeStopRef.current = () => finish({ status: 'cancelled' })
     const tick = async () => {
+      if (finished) return
       try {
-        const r = await fetch(`${base}/admin/reindex/${jobId}?last=${last}`)
-        if (r.ok) {
-          const d = await r.json()
-          last = d.total ?? last
-          for (const ev of (d.events || [])) {
-            if (ev.event === 'start') setMaterializeStatus(`Laster ned ${ev.total} URL-kilde(r) som filer…`)
-            else if (ev.event === 'entry_start') setMaterializeStatus(`Laster ned ${ev.index}/${ev.total}: ${ev.tittel || ev.url}`)
-            else if (ev.event === 'entry_done') setMaterializeStatus(`Lastet ned ${ev.index}/${ev.total}: ${ev.tittel || ev.url}`)
-            else if (ev.event === 'entry_failed') setMaterializeStatus(`Hoppet over ${ev.index}/${ev.total}: ${ev.tittel || ev.url}`)
-            else if (ev.event === 'done') final = { status: 'done', converted: ev.converted || 0, failed: ev.failed || 0 }
-            else if (ev.event === 'error') final = { status: 'error', message: ev.message }
-          }
-          if (d.status === 'done' || d.status === 'error') { resolve(final); return }
+        const r = await fetch(`${base}/admin/reindex/${encodeURIComponent(jobId)}?last=${last}`)
+        if (finished) return
+        if (r.status === 404) {
+          finish({ status: 'error', message: 'nedlastingsjobben finnes ikke lenger på serveren (den kan ha startet på nytt)' })
+          return
         }
-      } catch { /* transient — keep polling */ }
-      setTimeout(tick, 800)
+        if (!r.ok) throw new Error(`HTTP ${r.status}`)
+        const d = await r.json()
+        if (finished) return
+        failures = 0
+        last = d.total ?? last
+        for (const ev of (d.events || [])) {
+          if (ev.event === 'start') setMaterializeStatus(`Laster ned ${ev.total} URL-kilde(r) som filer…`)
+          else if (ev.event === 'entry_start') setMaterializeStatus(`Laster ned ${ev.index}/${ev.total}: ${ev.tittel || ev.url}`)
+          else if (ev.event === 'entry_done') setMaterializeStatus(`Lastet ned ${ev.index}/${ev.total}: ${ev.tittel || ev.url}`)
+          else if (ev.event === 'entry_failed') setMaterializeStatus(`Hoppet over ${ev.index}/${ev.total}: ${ev.tittel || ev.url}`)
+          else if (ev.event === 'done') final = { status: 'done', converted: ev.converted || 0, failed: ev.failed || 0 }
+          else if (ev.event === 'error') final = { status: 'error', message: ev.message }
+        }
+        if (d.status === 'done' || d.status === 'error') { finish(final); return }
+      } catch (e) {
+        // Transient (a 502 or a dropped connection) — retry a few times.
+        if (++failures > MATERIALIZE_MAX_FAILURES) {
+          finish({ status: 'error', message: `får ikke kontakt med serveren (${e.message})` })
+          return
+        }
+      }
+      if (Date.now() > deadline) {
+        finish({ status: 'error', message: 'nedlastingen tok for lang tid. Den kan fortsatt pågå på serveren — åpne panelet igjen senere og se på listen' })
+        return
+      }
+      timer = setTimeout(tick, 800)
     }
     tick()
   })
@@ -3857,6 +3896,7 @@ function AdminView({ server, indexName, indexes, onSelectIndex, onBackToSearch, 
         setMaterializeStatus('Forbereder nedlasting av URL-kilder…')
         const summary = await pollMaterialize(data.materialize_job_id)
         onIndexCreated?.(name)
+        if (summary.status === 'cancelled') return
         if (summary.status === 'error') {
           setCreateErr(`Dokumentbanken ble opprettet, men nedlasting av URL-kilder feilet: ${summary.message}`)
           setMaterializeStatus('')
