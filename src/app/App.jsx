@@ -72,7 +72,7 @@ export function App() {
     activeCount, cascadingOptions,
   } = useFilters(server, selectedIndex)
   const {
-    question, setQuestion, loading, status, setStatus, statusErr, setStatusErr, statusRef,
+    question, setQuestion, editQuestion, questionError, loading, status, setStatus, statusErr, setStatusErr, statusRef,
     results, setResults, skillChat, setSkillChat, setSkillChatState,
     skillSessionId, setSkillSessionId, newSkillSession, dismissResult,
     cancelRun, runQuery,
@@ -318,7 +318,8 @@ export function App() {
           <QuestionInput
             loading={loading}
             question={question}
-            setQuestion={setQuestion}
+            setQuestion={editQuestion}
+            error={questionError}
             runQuery={runQuery}
             placeholder={placeholder}
             health={health}

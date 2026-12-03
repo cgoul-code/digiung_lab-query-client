@@ -3,9 +3,11 @@ import { LoadingDots } from '../../components/LoadingDots.jsx'
 import { lockedWhile } from '../../theme/styles.js'
 import { C } from '../../theme/theme.js'
 
-// The question field with Analyser/Spør, «Ny samtale» and «Avbryt».
-export function QuestionInput({ loading, question, setQuestion, runQuery, placeholder, health, openSkillSession, activeSkill, newSkillSession, cancelRun }) {
+// The question field with Analyser/Spør, «Ny samtale» and «Avbryt», and the
+// message when a run was refused for an empty question.
+export function QuestionInput({ loading, question, setQuestion, error, runQuery, placeholder, health, openSkillSession, activeSkill, newSkillSession, cancelRun }) {
   return (
+    <>
     <div style={{ display: 'flex', gap: 10 }}>
       <div style={{ flex: 1, position: 'relative', display: 'flex', ...lockedWhile(loading) }} inert={loading || undefined} aria-disabled={loading || undefined}>
         <input
@@ -14,9 +16,11 @@ export function QuestionInput({ loading, question, setQuestion, runQuery, placeh
           onChange={e => setQuestion(e.target.value)}
           onKeyDown={e => e.key === 'Enter' && !loading && runQuery()}
           placeholder={placeholder}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? 'analysis-question-error' : undefined}
           style={{
             flex: 1, padding: '12px 16px', borderRadius: 10,
-            border: `1px solid ${C.borderHi}`, background: C.surface,
+            border: `1px solid ${error ? C.danger : C.borderHi}`, background: C.surface,
             fontSize: 15, outline: 'none', fontFamily: 'inherit', color: C.text,
             transition: 'border-color .15s ease-out, box-shadow .15s ease-out',
           }}
@@ -25,7 +29,7 @@ export function QuestionInput({ loading, question, setQuestion, runQuery, placeh
             e.target.style.boxShadow = `0 0 0 3px ${C.accentSoft}`
           }}
           onBlur={e => {
-            e.target.style.borderColor = C.borderHi
+            e.target.style.borderColor = error ? C.danger : C.borderHi
             e.target.style.boxShadow = 'none'
           }}
         />
@@ -59,5 +63,11 @@ export function QuestionInput({ loading, question, setQuestion, runQuery, placeh
         </button>
       )}
     </div>
+    {error && (
+      <div id="analysis-question-error" role="alert" style={{ fontSize: 13, color: C.danger, marginTop: 6 }}>
+        {error}
+      </div>
+    )}
+    </>
   )
 }

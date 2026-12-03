@@ -66,6 +66,15 @@ export function defaultQueryTypeKeys() {
   return QUERY_TYPES.map(qt => qt.key)
 }
 
+// Whether a run of this analysetype needs a question typed in. «Fri analyse»
+// has nothing else to go on, and neither has a template made here without a
+// standard question; the built-ins fall back to their own standard question.
+export function needsQuestion(queryType) {
+  if (queryType === 'free') return true
+  const cfg = QUERY_TYPE_DEFS[queryType]
+  return !!cfg?.custom && !String(cfg.default_question || '').trim()
+}
+
 // query_type values that produce the structured analysekjede output.
 export const STRUCTURED_OUTPUT_KEYS = {
   problems: 'problems', moments: 'moments', personas: 'personas',

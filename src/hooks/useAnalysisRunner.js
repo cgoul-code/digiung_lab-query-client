@@ -4,7 +4,7 @@ import {
 } from '../api/aggregate.js'
 import { ApiError, readJson } from '../api/client.js'
 import { scrollBehavior } from '../lib/motion.js'
-import { outputKeyFor } from '../lib/registry.js'
+import { needsQuestion, outputKeyFor, QUERY_TYPES } from '../lib/registry.js'
 
 // The element App renders the result cards in.
 export const RESULTS_ID = 'analysis-results'
@@ -19,6 +19,18 @@ export function useAnalysisRunner({
   const [loading, setLoading]           = useState(false)
   const [status, setStatus]             = useState('')
   const [statusErr, setStatusErr]       = useState(false)
+  // Shown under the field when a run is refused for want of a question; gone
+  // as soon as the user types.
+  const [questionError, setQuestionError] = useState('')
+  const editQuestion = useCallback((value) => {
+    setQuestion(value)
+    setQuestionError('')
+  }, [])
+  const refuseEmpty = (message) => {
+    setQuestionError(message)
+    setStatus('')
+    document.getElementById('analysis-question')?.focus()
+  }
   const cancelRef                       = useRef({ controller: null, jobId: null, cancelled: false })
   const [results, setResults]           = useState([])
   const resultsRef                      = useRef(results)
@@ -79,8 +91,8 @@ export function useAnalysisRunner({
 
   const runQuery = async (overrideQuestion) => {
     const q = (overrideQuestion ?? question).trim()
-    // No early return on an empty question: the analysis then runs driven by
-    // the query type's system prompt alone.
+    // An empty question is refused where nothing else drives the run; other
+    // templates then run on their standard question.
     // Block until the server has loaded all indexes — avoids querying the wrong
     // (or no) index while loading is still in progress.
     if (healthRef.current.state !== 'ready') {
@@ -89,7 +101,13 @@ export function useAnalysisRunner({
       return
     }
     if (overrideQuestion) setQuestion(overrideQuestion)
+    setQuestionError('')
     if (activeSkill) return runSkill(q)
+    if (!q && needsQuestion(queryType)) {
+      const label = QUERY_TYPES.find(t => t.key === queryType)?.label || 'Analysen'
+      refuseEmpty(`Skriv et spørsmål først — «${label}» trenger et spørsmål å analysere dokumentene ut fra.`)
+      return
+    }
     setLoading(true)
     setStatus('Analyserer dokumenter — dette tar 1–3 min…')
     setStatusErr(false)
@@ -227,8 +245,7 @@ export function useAnalysisRunner({
   const runSkill = async (q) => {
     const skill = bankSkills.find(s => s.key === activeSkill)
     if (!q) {
-      setStatusErr(true)
-      setStatus('Skriv et spørsmål — en skill svarer på spørsmålet ditt.')
+      refuseEmpty('Skriv et spørsmål — en skill svarer på spørsmålet ditt.')
       return
     }
     setLoading(true)
@@ -314,7 +331,7 @@ export function useAnalysisRunner({
   }
 
   return {
-    question, setQuestion, loading, status, setStatus, statusErr, setStatusErr, statusRef,
+    question, setQuestion, editQuestion, questionError, loading, status, setStatus, statusErr, setStatusErr, statusRef,
     results, setResults, skillChat, setSkillChat, setSkillChatState,
     skillSessionId, setSkillSessionId, newSkillSession, dismissResult,
     cancelRun, runQuery,
