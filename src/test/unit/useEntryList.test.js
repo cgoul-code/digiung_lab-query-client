@@ -1,7 +1,7 @@
+import { useEntryList } from '../../features/admin-docs/useEntryList.js'
+import { BLANK_VALUE } from '../../lib/listFilter.js'
 import { describe, it, expect } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
-import { BLANK_VALUE } from '../../lib/listFilter.js'
-import { useEntryList } from '../../features/admin-docs/useEntryList.js'
 
 const entries = [
   { url: 'https://a.no', tittel: 'Ungdata Oslo', segment: 'Skole', publisert_arstall: 2023 },

@@ -4,9 +4,11 @@ import { readJson } from '../../api/client.js'
 import { InfoButton } from '../../components/InfoButton.jsx'
 import { LoadingDots } from '../../components/LoadingDots.jsx'
 import { REINDEX_INFO } from '../../content/copy.js'
-import { formatEta } from '../../lib/format.js'
 import { btn } from '../../theme/styles.js'
 import { C, card } from '../../theme/theme.js'
+import { BuildEventLog } from './BuildEventLog.jsx'
+import { BuildProgress } from './BuildProgress.jsx'
+import { BuildResults } from './BuildResults.jsx'
 
 export function ReindexPanel({ server, indexName, onDone, onBusyChange, onRepaired, toIngest = 0, toPrune = 0 }) {
   const [job, setJob] = useState(null)  // {status, events[]}
@@ -347,63 +349,21 @@ export function ReindexPanel({ server, indexName, onDone, onBusyChange, onRepair
             </div>
           )}
 
-          {job.status === 'running' && startEvt && (
-            <div style={{ padding: '14px 16px', background: C.bg, border: `1px solid ${C.border}`, borderRadius: 10, marginBottom: 12 }}>
-              <div style={{ display: 'flex', alignItems: 'baseline', gap: 12, marginBottom: 12, flexWrap: 'wrap' }}>
-                <div style={{ fontSize: 28, fontWeight: 700, color: C.text, fontVariantNumeric: 'tabular-nums', lineHeight: 1 }}>
-                  {current}<span style={{ color: C.textFaint, fontWeight: 500 }}> / {total}</span>
-                </div>
-                <div style={{ fontSize: 13, color: C.textMute }}>dokumenter fullført</div>
-                {etaSeconds != null && (
-                  <div style={{ fontSize: 13, color: C.textFaint }}>· {formatEta(etaSeconds)} igjen</div>
-                )}
-                <div style={{ marginLeft: 'auto', fontSize: 18, fontWeight: 700, color: C.accent, fontVariantNumeric: 'tabular-nums' }}>
-                  {pct}%
-                </div>
-              </div>
-
-              <div style={{ height: 12, background: C.border, borderRadius: 99, overflow: 'hidden', marginBottom: 12 }}>
-                <div
-                  className={finalizing ? 'reindex-bar-indeterminate' : undefined}
-                  style={{
-                    height: '100%',
-                    width: `${pct}%`,
-                    background: `linear-gradient(90deg, ${C.accent}, #60A5FA)`,
-                    borderRadius: 99,
-                    transition: 'width .4s ease-out',
-                    minWidth: pct > 0 ? 8 : 0,
-                  }}
-                />
-              </div>
-
-              {finalizing ? (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 13, color: C.textMute }}>
-                  <LoadingDots />
-                  <span>Fullfører — lagrer og laster opp dokumentbank{finalizingMsg ? ` (${finalizingMsg})` : '…'}</span>
-                </div>
-              ) : (
-                <>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, fontSize: 13, marginBottom: docInFlight && lastStart?.tittel ? 8 : 0 }}>
-                    <span style={{ color: C.text }}>
-                      <strong style={{ color: remaining > 0 ? C.accent : C.success }}>{remaining}</strong> gjenstår
-                    </span>
-                    {etaMs != null && remaining > 0 && (
-                      <span style={{ color: C.textMute }}>{fmtDur(etaMs)} igjen</span>
-                    )}
-                  </div>
-
-                  {docInFlight && lastStart?.tittel && (
-                    <div style={{ fontSize: 12, color: C.textFaint, display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <LoadingDots />
-                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        Behandler: {lastStart.tittel}
-                      </span>
-                    </div>
-                  )}
-                </>
-              )}
-            </div>
-          )}
+          <BuildProgress
+            job={job}
+            startEvt={startEvt}
+            current={current}
+            total={total}
+            etaSeconds={etaSeconds}
+            pct={pct}
+            finalizing={finalizing}
+            finalizingMsg={finalizingMsg}
+            docInFlight={docInFlight}
+            lastStart={lastStart}
+            remaining={remaining}
+            etaMs={etaMs}
+            fmtDur={fmtDur}
+          />
 
           {job.status === 'done' && doneEvt && (() => {
             // Compute counts from the events we actually received instead of trusting
@@ -434,97 +394,16 @@ export function ReindexPanel({ server, indexName, onDone, onBusyChange, onRepair
             )
           })()}
 
-          {job.status === 'running' && docEvents.length > 0 && (
-            <div style={{ background: C.bg, border: `1px solid ${C.border}`, borderRadius: 8, padding: '8px 12px', maxHeight: '50vh', overflowY: 'auto' }}>
-              {docEvents.map((ev, i) => (
-                <div key={i} style={{ fontSize: 12, color: ev.event === 'doc_failed' ? C.danger : ev.event === 'doc_skipped' ? C.warn : ev.event === 'doc_done' ? C.success : C.textMute, padding: '2px 0' }}>
-                  <span style={{ fontFamily: 'monospace', marginRight: 6, color: C.textFaint }}>
-                    {ev.event === 'doc_done' && '✓'}
-                    {ev.event === 'doc_failed' && '✗'}
-                    {ev.event === 'doc_skipped' && '~'}
-                    {ev.event === 'skip' && '·'}
-                    {ev.event === 'start' && '▶'}
-                    {ev.event === 'done' && '■'}
-                    {ev.event === 'reload' && '↻'}
-                    {ev.event === 'error' && '!'}
-                  </span>
-                  {ev.tittel || ev.message || ev.event}
-                </div>
-              ))}
-            </div>
-          )}
+          <BuildEventLog job={job} docEvents={docEvents} />
 
-          {(job.status === 'done' || job.status === 'error') && docResults.length > 0 && (
-            <div style={{ background: C.surface, border: `1px solid ${C.border}`, borderRadius: 8, overflow: 'hidden' }}>
-              <div style={{ display: 'flex', gap: 6, padding: '8px 10px', borderBottom: `1px solid ${C.border}`, background: C.bg, flexWrap: 'wrap' }}>
-                {[
-                  { key: 'all',     label: 'Alle' },
-                  { key: 'new',     label: 'Nye' },
-                  { key: 'skipped', label: 'Hoppet over' },
-                  { key: 'failed',  label: 'Feilet' },
-                ].map(t => {
-                  const n = docCounts[t.key]
-                  const active = docFilter === t.key
-                  return (
-                    <button key={t.key} onClick={() => setDocFilter(t.key)} style={{
-                      padding: '4px 10px', fontSize: 12, borderRadius: 6,
-                      border: `1px solid ${active ? C.accent : C.border}`,
-                      background: active ? C.accentBg : C.surface,
-                      color: active ? C.accent : C.textMute,
-                      cursor: 'pointer', fontFamily: 'inherit', fontWeight: 500,
-                    }}>
-                      {t.label} <span style={{ color: active ? C.accent : C.textFaint, marginLeft: 2 }}>({n})</span>
-                    </button>
-                  )
-                })}
-              </div>
-
-              <div style={{ maxHeight: '60vh', overflowY: 'auto' }}>
-                {filteredDocs.length === 0 ? (
-                  <div style={{ padding: '14px', textAlign: 'center', fontSize: 12, color: C.textFaint }}>Ingen oppføringer i denne kategorien.</div>
-                ) : (
-                  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12, tableLayout: 'fixed' }}>
-                    <thead>
-                      <tr style={{ background: C.bg }}>
-                        <th style={{ textAlign: 'left', padding: '6px 10px', fontSize: 12, color: C.textMute, fontWeight: 500, borderBottom: `1px solid ${C.border}`, width: 110, position: 'sticky', top: 0, background: C.bg, zIndex: 1 }}>Status</th>
-                        <th style={{ textAlign: 'left', padding: '6px 10px', fontSize: 12, color: C.textMute, fontWeight: 500, borderBottom: `1px solid ${C.border}`, position: 'sticky', top: 0, background: C.bg, zIndex: 1 }}>Tittel / Kilde</th>
-                        <th style={{ textAlign: 'left', padding: '6px 10px', fontSize: 12, color: C.textMute, fontWeight: 500, borderBottom: `1px solid ${C.border}`, position: 'sticky', top: 0, background: C.bg, zIndex: 1 }}>Detalj</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {filteredDocs.map((d, i) => {
-                        const palette = d.status === 'new'
-                          ? { bg: C.successBg, fg: C.success, icon: '✓', label: 'Ny' }
-                          : d.status === 'failed'
-                          ? { bg: C.dangerBg,  fg: C.danger,  icon: '✗', label: 'Feilet' }
-                          : { bg: C.warnBg,    fg: C.warn,    icon: '~', label: 'Hoppet' }
-                        return (
-                          <tr key={i} style={{ borderTop: i === 0 ? 'none' : `1px solid ${C.border}` }}>
-                            <td style={{ padding: '6px 10px', verticalAlign: 'top' }}>
-                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '2px 8px', borderRadius: 6, background: palette.bg, color: palette.fg, fontWeight: 600, fontSize: 11 }}>
-                                <span style={{ fontFamily: 'monospace' }}>{palette.icon}</span> {palette.label}
-                              </span>
-                            </td>
-                            <td style={{ padding: '6px 10px', verticalAlign: 'top' }}>
-                              <div style={{ color: C.text, fontWeight: 500, wordBreak: 'break-word' }}>
-                                {d.tittel || <span style={{ color: C.textFaint, fontStyle: 'italic' }}>uten tittel</span>}
-                              </div>
-                              {d.kilde && d.kilde !== d.tittel && (
-                                <div style={{ color: C.textFaint, fontSize: 11, wordBreak: 'break-all', marginTop: 2 }}>{d.kilde}</div>
-                              )}
-                            </td>
-                            <td style={{ padding: '6px 10px', verticalAlign: 'top', color: d.status === 'failed' ? C.danger : C.textMute, wordBreak: 'break-word' }}>
-                              {d.message || (d.status === 'new' ? 'Lagt til' : d.status === 'skipped' ? 'Allerede indeksert' : '—')}
-                            </td>
-                          </tr>
-                        )
-                      })}
-                    </tbody>
-                  </table>
-                )}
-              </div>
-            </div>
-          )}
+          <BuildResults
+            job={job}
+            docResults={docResults}
+            docCounts={docCounts}
+            docFilter={docFilter}
+            setDocFilter={setDocFilter}
+            filteredDocs={filteredDocs}
+          />
         </div>
       )}
     </div>
