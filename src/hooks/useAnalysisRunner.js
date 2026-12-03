@@ -24,10 +24,11 @@ export function useAnalysisRunner({
   const resultsRef                      = useRef(results)
   resultsRef.current = results
   // Samtalemodus for skills: follow-up questions continue the open samtale.
-  // The choice is remembered per browser; the samtale itself is the
-  // skill_session result whose _id is skillSessionId.
+  // On by default — a follow-up that silently forgot the question before
+  // surprised first-time users. Turning it off is remembered per browser; the
+  // samtale itself is the skill_session result whose _id is skillSessionId.
   const [skillChat, setSkillChatState]  = useState(() => {
-    try { return localStorage.getItem('skillChat') === '1' } catch { return false }
+    try { return localStorage.getItem('skillChat') !== '0' } catch { return true }
   })
   const setSkillChat = useCallback((on) => {
     setSkillChatState(on)

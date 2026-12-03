@@ -76,6 +76,8 @@ describe('skills', () => {
   })
 
   it('only http(s) document URLs become links', async () => {
+    // A single answer card, with its sources shown.
+    window.localStorage.setItem('skillChat', '0')
     server.use(http.post(api('/skill/query'), async ({ request }) => {
       const answer = fx.skillAnswer(await request.json())
       answer.sources[0].kilde_url = 'javascript:alert(1)'
@@ -99,7 +101,7 @@ describe('skills', () => {
     }))
     const { user } = await renderApp()
     await user.click(await screen.findByRole('button', { name: /^Oppsummering/ }))
-    await user.click(screen.getByRole('checkbox', { name: /Samtalemodus/ }))
+    expect(screen.getByRole('checkbox', { name: /Samtalemodus/ })).toBeChecked()
     const input = screen.getByLabelText('Spørsmål til dokumentene')
     await user.type(input, 'Første spørsmål{Enter}')
     await screen.findByRole('button', { name: 'Spør videre' })
@@ -111,5 +113,40 @@ describe('skills', () => {
     const stored = JSON.parse(window.localStorage.getItem('digiung_lab.history'))
     expect(stored).toHaveLength(1)
     expect(stored[0]).toMatchObject({ mode: 'skill', turns: 2, question: 'Første spørsmål' })
+  })
+
+  // Phase D (C2): a first-time user's follow-up should remember the question
+  // before it, and the field should be ready for the next one.
+  it('samtalemodus is on by default and the field is cleared after an answer', async () => {
+    const { user } = await renderApp()
+    await user.click(await screen.findByRole('button', { name: /^Oppsummering/ }))
+    expect(screen.getByRole('checkbox', { name: /Samtalemodus/ })).toBeChecked()
+    const input = screen.getByLabelText('Spørsmål til dokumentene')
+    await user.type(input, 'Hva med skjermtid?{Enter}')
+    await screen.findByText('Kort svar')
+    expect(screen.getByText('Samtale')).toBeInTheDocument()
+    expect(input).toHaveValue('')
+  })
+
+  it('keeps the question in the field when the run fails', async () => {
+    server.use(http.post(api('/skill/query'), () => HttpResponse.json({ error: 'Søket med skillen feilet.' }, { status: 500 })))
+    const { user } = await renderApp()
+    await user.click(await screen.findByRole('button', { name: /^Oppsummering/ }))
+    const input = screen.getByLabelText('Spørsmål til dokumentene')
+    await user.type(input, 'Hva med skjermtid?{Enter}')
+    await screen.findByText('Feil: Søket med skillen feilet.')
+    expect(input).toHaveValue('Hva med skjermtid?')
+  })
+
+  it('remembers that the user turned samtalemodus off', async () => {
+    const first = await renderApp()
+    await first.user.click(await screen.findByRole('button', { name: /^Oppsummering/ }))
+    await first.user.click(screen.getByRole('checkbox', { name: /Samtalemodus/ }))
+    expect(window.localStorage.getItem('skillChat')).toBe('0')
+    first.unmount()
+
+    const second = await renderApp()
+    await second.user.click(await screen.findByRole('button', { name: /^Oppsummering/ }))
+    expect(screen.getByRole('checkbox', { name: /Samtalemodus/ })).not.toBeChecked()
   })
 })
