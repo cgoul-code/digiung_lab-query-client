@@ -50,9 +50,14 @@ export function ServerUrlField({ server, onServerChange }) {
   const [draft, setDraft] = useState(server)
   const valid = isHttpUrl(draft.trim())
   const [check, setCheck] = useState(null)   // null | 'busy' | { ok, text }
+  // Each test run gets a number; editing the address moves it on, so the
+  // answer for an address that is no longer in the field is dropped.
+  const runRef = useRef(0)
   const runCheck = async () => {
+    const run = ++runRef.current
     setCheck('busy')
-    setCheck(await testServer(draft.trim().replace(/\/$/, '')))
+    const result = await testServer(draft.trim().replace(/\/$/, ''))
+    if (run === runRef.current) setCheck(result)
   }
   useEffect(() => {
     const value = draft.trim()
@@ -70,7 +75,7 @@ export function ServerUrlField({ server, onServerChange }) {
   }, [])
   return (
     <>
-      <input value={draft} onChange={e => { setDraft(e.target.value); setCheck(null) }}
+      <input value={draft} onChange={e => { setDraft(e.target.value); runRef.current++; setCheck(null) }}
         aria-label="Server-URL" aria-invalid={!valid || undefined}
         style={{ width: '100%', padding: '8px 12px', border: `1px solid ${valid ? C.border : C.danger}`, borderRadius: 8, fontSize: 13, boxSizing: 'border-box', fontFamily: 'monospace', background: C.surface, color: C.text }} />
       <div style={{ fontSize: 12, marginTop: 6, color: valid ? C.textFaint : C.danger }}>

@@ -4,7 +4,7 @@
 import { describe, it, expect } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { http, HttpResponse } from 'msw'
+import { delay, http, HttpResponse } from 'msw'
 import { server } from '../mocks/server.js'
 import * as fx from '../mocks/fixtures.js'
 import { renderApp } from '../renderApp.jsx'
@@ -128,5 +128,25 @@ describe('an address that is not this server', () => {
     await screen.findByText('Adressen er ikke DokumentLab-serveren')
     expect(screen.getByText(`Adressen ${OTHER} svarer, men ikke som DokumentLab-serveren. Sjekk adressen under Innstillinger → Server-URL.`)).toBeInTheDocument()
     expect(screen.queryByText(/Serveren starter opp/)).not.toBeInTheDocument()
+  })
+})
+
+// Review D #3: a test still running when the address is edited must not
+// print its verdict under the new address.
+describe('«Test tilkobling» and an edited address', () => {
+  it('drops the answer for the address that was in the field before', async () => {
+    server.use(http.get(`${BAD}/health`, async () => { await delay(300); return HttpResponse.error() }))
+    const user = userEvent.setup()
+    render(<App />)
+    await screen.findByDisplayValue('Ungdata-rapporter')
+    await user.click(screen.getByRole('button', { name: 'Innstillinger' }))
+    await user.click(screen.getByRole('button', { name: /^Server-URL/ }))
+    const input = screen.getByRole('textbox', { name: 'Server-URL' })
+    fireEvent.change(input, { target: { value: BAD } })
+    await user.click(screen.getByRole('button', { name: 'Test tilkobling' }))
+    fireEvent.change(input, { target: { value: fx.API_BASE } })
+    await new Promise(r => setTimeout(r, 500))
+    expect(screen.queryByText(/^Feil –/)).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Test tilkobling' })).toBeEnabled()
   })
 })
