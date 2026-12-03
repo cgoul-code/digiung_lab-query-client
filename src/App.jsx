@@ -12,7 +12,6 @@ import { fetchAuthMe, fetchHistory, fetchMe, saveHistory } from './api/history.j
 import { BankLabelsContext } from './app/contexts.js'
 import { TopBar } from './app/TopBar.jsx'
 import { AdminDrawer } from './components/AdminDrawer.jsx'
-import { Modal } from './components/Modal.jsx'
 import { AdminView } from './features/admin-docs/AdminView.jsx'
 import { SkillsAdmin } from './features/admin-skills/SkillsAdmin.jsx'
 import { AnalysisAdmin } from './features/admin-templates/AnalysisAdmin.jsx'
@@ -28,6 +27,7 @@ import { RunToolbar } from './features/query/RunToolbar.jsx'
 import { SkillTiles } from './features/query/SkillTiles.jsx'
 import { TemplateTiles } from './features/query/TemplateTiles.jsx'
 import { ResultsList } from './features/results/ResultsList.jsx'
+import { SettingsModal } from './features/settings/SettingsModal.jsx'
 import { loadHistory, persistHistory } from './lib/history.js'
 import {
   outputKeyFor, QUERY_TYPES, queryTypesForIndex, registerExampleQuestions, registerQueryTypes,
@@ -37,170 +37,9 @@ import {
   THEME_STORAGE_KEY,
 } from './lib/storage.js'
 import { isHttpUrl } from './lib/url.js'
-import { btn, lockedWhile } from './theme/styles.js'
-import { applyTheme, C, card, metaLabel } from './theme/theme.js'
-import { DEFAULT_THEME, THEME_LIST, THEMES } from './theme/themes.js'
-
-function SettingsMenuRow({ title, description, onClick }) {
-  return (
-    <button onClick={onClick} style={{
-      display: 'flex', alignItems: 'center', gap: 12, width: '100%', textAlign: 'left',
-      padding: '12px 14px', borderRadius: 10, cursor: 'pointer',
-      border: `1px solid ${C.border}`, background: C.surface, fontFamily: 'inherit',
-    }}>
-      <span style={{ flex: 1, minWidth: 0 }}>
-        <span style={{ display: 'block', fontSize: 13.5, fontWeight: 600, color: C.text }}>{title}</span>
-        <span style={{ display: 'block', fontSize: 12, color: C.textMute, lineHeight: 1.5, marginTop: 2 }}>
-          {description}
-        </span>
-      </span>
-      <span aria-hidden="true" style={{ fontSize: 16, color: C.textFaint }}>›</span>
-    </button>
-  )
-}
-
-// Every server change reruns the whole bootstrap, so the field keeps a draft
-// and only hands over a complete http(s) URL once typing has paused (audit M4).
-const SERVER_URL_DEBOUNCE_MS = 600
-function ServerUrlField({ server, onServerChange }) {
-  const [draft, setDraft] = useState(server)
-  const valid = isHttpUrl(draft.trim())
-  useEffect(() => {
-    const value = draft.trim()
-    if (value === server || !isHttpUrl(value)) return
-    const t = setTimeout(() => onServerChange(value), SERVER_URL_DEBOUNCE_MS)
-    return () => clearTimeout(t)
-  }, [draft, server, onServerChange])
-  // Closing the settings before the pause is over still applies a valid URL.
-  const latest = useRef({ draft, server, onServerChange })
-  useEffect(() => { latest.current = { draft, server, onServerChange } })
-  useEffect(() => () => {
-    const { draft: d, server: cur, onServerChange: apply } = latest.current
-    const value = d.trim()
-    if (value !== cur && isHttpUrl(value)) apply(value)
-  }, [])
-  return (
-    <>
-      <input value={draft} onChange={e => setDraft(e.target.value)}
-        aria-label="Server-URL" aria-invalid={!valid || undefined}
-        style={{ width: '100%', padding: '8px 12px', border: `1px solid ${valid ? C.border : C.danger}`, borderRadius: 8, fontSize: 13, boxSizing: 'border-box', fontFamily: 'monospace', background: C.surface, color: C.text }} />
-      <div style={{ fontSize: 12, marginTop: 6, color: valid ? C.textFaint : C.danger }}>
-        {valid
-          ? 'Tas i bruk når du slutter å skrive, og huskes i denne nettleseren.'
-          : 'Skriv en full adresse som begynner med http:// eller https://, med et fullt vertsnavn (f.eks. server.example.no) eller localhost.'}
-      </div>
-      <button type="button"
-        onClick={() => { setDraft(webserverEndPoint); onServerChange(webserverEndPoint) }}
-        disabled={server === webserverEndPoint && draft.trim() === webserverEndPoint}
-        style={{ ...btn.ghost, marginTop: 10 }}>
-        Tilbakestill til standard
-      </button>
-    </>
-  )
-}
-
-// Settings sit in a modal overlay on top of the app: dismissed with the close
-// button, a click on the backdrop, or Escape. The page behind it can't scroll
-// while it is open.
-// Everything administrative, behind one ⚙: the two settings open in place, the
-// two panels take over the screen and close this on the way out.
-function SettingsModal({ open, onClose, server, onServerChange, themeName, onThemeChange, onOpenDocs, onOpenTemplates, onOpenSkills }) {
-  const [pane, setPane] = useState('')   // '' is the menu itself
-
-  // Each open starts at the menu — a pane left over from last time is not where
-  // anyone expects to land. Adjusted during render, like Modal's own size.
-  const [wasOpen, setWasOpen] = useState(open)
-  if (wasOpen !== open) {
-    setWasOpen(open)
-    if (!open) setPane('')
-  }
-
-  const back = (
-    <button onClick={() => setPane('')} style={{
-      display: 'inline-flex', alignItems: 'center', gap: 6, marginBottom: 16,
-      padding: '6px 12px', borderRadius: 8, cursor: 'pointer',
-      border: `1px solid ${C.border}`, background: C.surface, color: C.textMute,
-      fontSize: 12.5, fontFamily: 'inherit',
-    }}>‹ Innstillinger</button>
-  )
-
-  return (
-    <Modal open={open} onClose={onClose}
-      title={pane === 'server' ? 'Server-URL' : pane === 'tema' ? 'Fargetema' : 'Innstillinger'}>
-      {pane === '' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <SettingsMenuRow
-            title="Server-URL"
-            description="Hvilken server klienten henter dokumentbanker og analyser fra."
-            onClick={() => setPane('server')} />
-          <SettingsMenuRow
-            title="Fargetema"
-            description="Utseendet i appen."
-            onClick={() => setPane('tema')} />
-          <SettingsMenuRow
-            title="Administrer dokumentbank"
-            description="Legg til og rediger dokumenter, bygg banken, og sett eksempelspørsmålene."
-            onClick={onOpenDocs} />
-          <SettingsMenuRow
-            title="Administrer analysemaler"
-            description="Lag og rediger maler, og velg hvilke den enkelte banken tilbyr."
-            onClick={onOpenTemplates} />
-          <SettingsMenuRow
-            title="Administrer skills"
-            description="Prompter som svarer raskt ut fra ett søk i hele banken. Last opp som .md-filer, og slå dem på per bank."
-            onClick={onOpenSkills} />
-          <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 12 }}>
-            <button onClick={onClose} style={{
-              padding: '8px 18px', borderRadius: 8, border: `1px solid ${C.border}`,
-              background: C.surface, color: C.text, cursor: 'pointer',
-              fontSize: 13, fontWeight: 600, fontFamily: 'inherit',
-            }}>Lukk</button>
-          </div>
-        </div>
-      )}
-
-      {pane === 'server' && (
-        <>
-          {back}
-          <div style={{ ...metaLabel, marginBottom: 8 }}>Server-URL</div>
-        <ServerUrlField server={server} onServerChange={onServerChange} />
-
-        </>
-      )}
-
-      {pane === 'tema' && (
-        <>
-        {back}
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-          {THEME_LIST.map(t => {
-            const selected = t.key === themeName
-            return (
-              <button key={t.key} onClick={() => onThemeChange(t.key)}
-                title={t.label}
-                style={{
-                  display: 'inline-flex', alignItems: 'center', gap: 8,
-                  padding: '6px 10px', borderRadius: 8, cursor: 'pointer',
-                  border: `1px solid ${selected ? C.accent : C.border}`,
-                  background: selected ? C.accentBg : C.surface,
-                  color: selected ? C.accent : C.text,
-                  fontSize: 13, fontWeight: 500, fontFamily: 'inherit',
-                }}>
-                <span style={{
-                  width: 16, height: 16, borderRadius: 999,
-                  background: t.swatch, border: `1.5px solid ${C.border}`,
-                  display: 'inline-block',
-                }} />
-                {t.label}
-              </button>
-            )
-          })}
-        </div>
-
-        </>
-      )}
-    </Modal>
-  )
-}
+import { lockedWhile } from './theme/styles.js'
+import { applyTheme, C, card } from './theme/theme.js'
+import { DEFAULT_THEME, THEMES } from './theme/themes.js'
 
 export default function App() {
   const [server, setServer]             = useState(() => {
