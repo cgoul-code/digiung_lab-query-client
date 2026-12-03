@@ -1,11 +1,13 @@
 // Characterization tests: the samtalelogg (left sidebar), stored per browser
 // in localStorage unless the API knows the user (/me).
 import { describe, it, expect, vi } from 'vitest'
-import { screen, waitFor, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { server } from '../mocks/server.js'
 import * as fx from '../mocks/fixtures.js'
 import { renderApp } from '../renderApp.jsx'
+import App from '../../App.jsx'
+import userEvent from '@testing-library/user-event'
 
 const api = (p) => `${fx.API_BASE}${p}`
 const sidebar = () => screen.getByText('Samtalelogg').closest('aside')
@@ -128,5 +130,27 @@ describe('samtalelogg', () => {
     const { user } = await renderApp()
     await user.click(within(sidebar()).getByText('Om NAV'))
     expect(await screen.findByText(/samtalen kan ikke fortsettes/)).toBeInTheDocument()
+  })
+
+  // Review B #5: before /indexes has answered, or when it failed, every bank
+  // looked "gone".
+  it('does not call a bank gone when the bank list failed to load', async () => {
+    server.use(http.get(api('/indexes'), () => HttpResponse.json({ error: 'boom' }, { status: 500 })))
+    storeVelferdSkillSession()
+    const user = userEvent.setup()
+    render(<App />)
+    await screen.findByText(/Kunne ikke laste dokumentbankene/)
+    await user.click(within(sidebar()).getByText('Om NAV'))
+    await new Promise(r => setTimeout(r, 100))
+    expect(screen.queryByText(/finnes ikke lenger/)).not.toBeInTheDocument()
+  })
+
+  it('warns when an analysis entry\'s bank is gone', async () => {
+    window.localStorage.setItem('digiung_lab.history', JSON.stringify([
+      { ...fx.historyEntry({ id: 'g1', question: 'Fra en slettet bank' }), index: 'slettet' },
+    ]))
+    const { user } = await renderApp()
+    await user.click(within(sidebar()).getByText('Fra en slettet bank'))
+    expect(await screen.findByText(/Dokumentbanken «slettet» finnes ikke lenger/)).toBeInTheDocument()
   })
 })

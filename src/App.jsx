@@ -7090,7 +7090,10 @@ export default function App() {
     // The entry belongs to its bank: continuing it (or re-running the question)
     // on whatever bank happens to be selected would answer from other documents.
     const entryIndex = entry.index || entry.result?.index_name || ''
-    const bankGone = !!entryIndex && !indexesRef.current.includes(entryIndex)
+    // Only a loaded bank list can say a bank is gone: before /indexes has
+    // answered (or when it failed) the list is empty, not authoritative.
+    const banksKnown = indexesRef.current.length > 0
+    const bankGone = banksKnown && !!entryIndex && !indexesRef.current.includes(entryIndex)
     if (entryIndex && !bankGone && entryIndex !== selectedIndexRef.current) {
       selectedIndexRef.current = entryIndex
       setSelectedIndex(entryIndex)
@@ -7116,7 +7119,13 @@ export default function App() {
     } else {
       setQuestion(entry.question || '')
     }
-    setStatus('')
+    if (bankGone) {
+      // The question is restored, but a new run would use the selected bank.
+      setStatusErr(true)
+      setStatus(`Dokumentbanken «${entryIndex}» finnes ikke lenger. Kjører du spørsmålet på nytt, brukes den valgte dokumentbanken.`)
+    } else {
+      setStatus('')
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }, [])
   const [question, setQuestion]         = useState('')
