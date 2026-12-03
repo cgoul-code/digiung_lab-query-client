@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { buildListTree, INLINE_MD, parseMarkdown } from '../../lib/markdown.js'
+import { buildListTree, citeNumbers, INLINE_MD, parseMarkdown } from '../../lib/markdown.js'
 
 describe('parseMarkdown', () => {
   it('reads headings and joins paragraph lines', () => {
@@ -50,5 +50,14 @@ describe('INLINE_MD', () => {
   it('splits out bold, italics, code and citations', () => {
     const parts = 'Se **dette** og *det* i `kode` [1, 2]'.split(INLINE_MD).filter(Boolean)
     expect(parts).toEqual(['Se ', '**dette**', ' og ', '*det*', ' i ', '`kode`', ' ', '[1, 2]'])
+  })
+})
+
+describe('citeNumbers', () => {
+  it('reads single numbers, lists and spelled-out ranges', () => {
+    expect(citeNumbers('[3]')).toEqual([3])
+    expect(citeNumbers('[1, 4]')).toEqual([1, 4])
+    expect(citeNumbers('[2–4]')).toEqual([2, 3, 4])
+    expect(citeNumbers('[1, 3-4]')).toEqual([1, 3, 4])
   })
 })

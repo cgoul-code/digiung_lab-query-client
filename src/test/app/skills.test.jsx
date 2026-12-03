@@ -149,4 +149,21 @@ describe('skills', () => {
     await second.user.click(await screen.findByRole('button', { name: /^Oppsummering/ }))
     expect(screen.getByRole('checkbox', { name: /Samtalemodus/ })).not.toBeChecked()
   })
+
+  // Phase D (C3): only the digit was a link, 6.5 × 14 px, and the brackets
+  // did nothing.
+  it('a citation is one link per source with a 24 px target, named «Kilde n»', async () => {
+    const { user } = await renderApp()
+    await user.click(await screen.findByRole('button', { name: /^Oppsummering/ }))
+    await user.type(screen.getByLabelText('Spørsmål til dokumentene'), 'Hva med skjermtid?{Enter}')
+    const cite = await screen.findByRole('link', { name: 'Kilde 2' })
+    expect(cite).toHaveTextContent('[2]')
+    expect(parseFloat(cite.style.minWidth)).toBeGreaterThanOrEqual(24)
+    expect(parseFloat(cite.style.minHeight)).toBeGreaterThanOrEqual(24)
+    // In a samtale the sources are folded; the citation opens them.
+    const sources = screen.getByRole('button', { name: 'Kilder (2)' })
+    expect(sources).toHaveAttribute('aria-expanded', 'false')
+    await user.click(cite)
+    expect(sources).toHaveAttribute('aria-expanded', 'true')
+  })
 })

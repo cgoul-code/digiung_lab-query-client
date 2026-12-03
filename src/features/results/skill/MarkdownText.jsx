@@ -1,4 +1,4 @@
-import { INLINE_MD, parseMarkdown } from '../../../lib/markdown.js'
+import { citeNumbers, INLINE_MD, parseMarkdown } from '../../../lib/markdown.js'
 import { C } from '../../../theme/theme.js'
 
 export function MdInline({ text, onCite }) {
@@ -8,14 +8,21 @@ export function MdInline({ text, onCite }) {
     if (part.startsWith('`') && part.endsWith('`')) return <code key={i} style={{ fontSize: '0.92em', background: C.bg, padding: '0 4px', borderRadius: 4 }}>{part.slice(1, -1)}</code>
     if (/^\*[^*]/.test(part) && part.endsWith('*') && part.length > 2) return <em key={i}>{part.slice(1, -1)}</em>
     if (/^\[\d/.test(part) && onCite) {
-      const nums = part.slice(1, -1).split(/\s*[,–-]\s*/).map(Number)
+      // The whole «[n]» is the link, padded out to a 24 px target (WCAG 2.5.8);
+      // the bare digit was 6 × 14 px.
       return (
-        <sup key={i} style={{ fontSize: '0.72em', whiteSpace: 'nowrap' }}>
-          [{nums.map((n, j) => (
-            <span key={j}>{j > 0 && ','}<a href={`#cite-${n}`} onClick={e => { e.preventDefault(); onCite(n) }}
-              style={{ color: C.accent, textDecoration: 'none', fontWeight: 600 }}>{n}</a></span>
-          ))}]
-        </sup>
+        <span key={i} style={{ whiteSpace: 'nowrap' }}>
+          {citeNumbers(part).map((n, j) => (
+            <a key={j} href={`#cite-${n}`} aria-label={`Kilde ${n}`}
+              onClick={e => { e.preventDefault(); onCite(n) }}
+              style={{
+                display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                minWidth: 24, minHeight: 24, padding: '0 3px', margin: '0 -1px', verticalAlign: 'middle',
+                fontSize: '0.75em', lineHeight: 1, color: C.accent, textDecoration: 'none', fontWeight: 600,
+                borderRadius: 4,
+              }}>[{n}]</a>
+          ))}
+        </span>
       )
     }
     return part

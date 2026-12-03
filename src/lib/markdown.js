@@ -3,6 +3,18 @@
 
 export const INLINE_MD = /(\*\*[^*]+\*\*|\*[^*\s][^*]*\*|`[^`]+`|\[\d+(?:\s*[,–-]\s*\d+)*\])/g
 
+// The source numbers in a citation: «[2]», «[1, 3]» or a range «[2–4]».
+// A range is spelled out, so each source gets its own link.
+export function citeNumbers(cite) {
+  const nums = []
+  for (const part of cite.slice(1, -1).split(/\s*,\s*/)) {
+    const [from, to] = part.split(/\s*[–-]\s*/).map(Number)
+    if (to == null || to < from || to - from > 20) nums.push(from, ...(to == null ? [] : [to]))
+    else for (let n = from; n <= to; n++) nums.push(n)
+  }
+  return nums
+}
+
 // Bygger et tre av listepunkter ut fra innrykk, så underpunkter vises nestet.
 export function buildListTree(items) {
   const root = { children: [] }
