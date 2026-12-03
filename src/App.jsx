@@ -7225,14 +7225,16 @@ export default function App() {
   const refreshBankSkills = useCallback(async () => {
     const index = selectedIndex
     if (!index) { setBankSkills([]); setBankSkillsFor(index); return }
-    let list = []
+    let list = null
     try {
       const res = await apiFetch(`${server.replace(/\/$/, '')}/skills?index_name=${encodeURIComponent(index)}`)
-      list = res.ok ? await readJson(res) : []
-    } catch { list = [] }
+      list = await readJson(res)
+    } catch { list = null }
     if (selectedIndexRef.current !== index) return   // a newer bank's list is on its way
-    setBankSkills(list)
-    setBankSkillsFor(index)
+    setBankSkills(Array.isArray(list) ? list : [])
+    // A failed fetch says nothing about which skills the bank offers: leave
+    // bankSkillsFor unset so an open samtale is not ended for it.
+    setBankSkillsFor(Array.isArray(list) ? index : null)
   }, [server, selectedIndex])
   useEffect(() => { refreshBankSkills() }, [refreshBankSkills])
   // A skill switched off for this bank — or a bank without it — falls back to

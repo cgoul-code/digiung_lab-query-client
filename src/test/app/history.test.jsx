@@ -153,4 +153,17 @@ describe('samtalelogg', () => {
     await user.click(within(sidebar()).getByText('Fra en slettet bank'))
     expect(await screen.findByText(/Dokumentbanken «slettet» finnes ikke lenger/)).toBeInTheDocument()
   })
+
+  // Review B #6: a failed /skills fetch was read as "skill switched off" and
+  // ended the reopened samtale.
+  it('a failed /skills fetch does not end a reopened samtale', async () => {
+    server.use(http.get(api('/skills'), () => HttpResponse.error()))
+    storeVelferdSkillSession()
+    const { user, bankSelect } = await renderApp()
+    await user.click(within(sidebar()).getByText('Om NAV'))
+    await waitFor(() => expect(bankSelect).toHaveValue('velferd'))
+    await new Promise(r => setTimeout(r, 200))
+    expect(screen.queryByText(/samtalen kan ikke fortsettes/)).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Spør videre' })).toBeInTheDocument()
+  })
 })
