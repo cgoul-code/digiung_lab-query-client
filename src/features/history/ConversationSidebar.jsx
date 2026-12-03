@@ -66,7 +66,7 @@ export function ConversationSidebar({ open, onToggle, history, activeId, onSelec
           aria-label={compact ? 'Lukk samtalelogg' : 'Skjul panel'} style={{
           border: `1px solid ${C.border}`, background: C.bg, color: C.textMute,
           borderRadius: 8, width: narrow ? 44 : 28, height: narrow ? 44 : 28, cursor: 'pointer', fontSize: 15, lineHeight: 1,
-          display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
+          ...(compact ? { display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 } : null),
         }}>{compact ? <span aria-hidden="true" style={{ fontSize: 20 }}>×</span> : <ChevronLeftIcon />}</button>
       </div>
 
