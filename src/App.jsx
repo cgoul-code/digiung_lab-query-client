@@ -1577,9 +1577,6 @@ function StructuredItem({ item, fields }) {
   )
 }
 
-// Matching a finding's source back to the document it came from: the synthesis
-// and the per-document pass are separate LLM calls, so spacing and casing can't
-// be relied on.
 // Applied to whatever must not be touched while a job runs. Inert rather than
 // hidden: you can still read what's there, it just can't be clicked. The style
 // only blocks the mouse, so every container using it also gets the `inert`
@@ -1609,6 +1606,9 @@ async function fetchWithRetry(url, options, { attempts = 5, onWait } = {}) {
   return null
 }
 
+// Matching a finding's source back to the document it came from: the synthesis
+// and the per-document pass are separate LLM calls, so spacing and casing can't
+// be relied on.
 function normTitle(s) {
   // Words only, as the server matches them: the model may drop a dash or a quote.
   return (s || '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean).join(' ')
@@ -3830,14 +3830,14 @@ function AddExistingReports({ server, indexName, entries, onAdded, onClose }) {
   )
 }
 
-// A bank's storage key from the name the user typed: kept as typed when it is
-// already a valid key, otherwise lower-cased with æ/ø/å spelled out, other
-// accents stripped and anything else collapsed to "_".
 // How long the URL download after creating a bank is followed, and how many
 // failed polls in a row end it.
 const MATERIALIZE_TIMEOUT_MS = 15 * 60 * 1000
 const MATERIALIZE_MAX_FAILURES = 5
 
+// A bank's storage key from the name the user typed: kept as typed when it is
+// already a valid key, otherwise lower-cased with æ/ø/å spelled out, other
+// accents stripped and anything else collapsed to "_".
 function bankKeyFromLabel(label) {
   if (/^[A-Za-z0-9_-]+$/.test(label)) return label
   return label.toLowerCase()
@@ -4934,9 +4934,6 @@ function EmptyState({ indexName, onPick }) {
   )
 }
 
-// Settings sit in a modal overlay on top of the app: dismissed with the close
-// button, a click on the backdrop, or Escape. The page behind it can't scroll
-// while it is open.
 function SettingsMenuRow({ title, description, onClick }) {
   return (
     <button onClick={onClick} style={{
@@ -4955,8 +4952,6 @@ function SettingsMenuRow({ title, description, onClick }) {
   )
 }
 
-// Everything administrative, behind one ⚙: the two settings open in place, the
-// two panels take over the screen and close this on the way out.
 // Every server change reruns the whole bootstrap, so the field keeps a draft
 // and only hands over a complete http(s) URL once typing has paused (audit M4).
 const SERVER_URL_DEBOUNCE_MS = 600
@@ -5007,6 +5002,11 @@ function ServerUrlField({ server, onServerChange }) {
   )
 }
 
+// Settings sit in a modal overlay on top of the app: dismissed with the close
+// button, a click on the backdrop, or Escape. The page behind it can't scroll
+// while it is open.
+// Everything administrative, behind one ⚙: the two settings open in place, the
+// two panels take over the screen and close this on the way out.
 function SettingsModal({ open, onClose, server, onServerChange, themeName, onThemeChange, onOpenDocs, onOpenTemplates, onOpenSkills }) {
   const [pane, setPane] = useState('')   // '' is the menu itself
 
@@ -5934,12 +5934,6 @@ function TemplateWizard({ base, initial, onCancel, onDone }) {
   )
 }
 
-// Create and edit analysetyper. Built-in types can have their instructions
-// changed and reset; types made here can also be renamed and deleted.
-//
-// Two ways to make one: the veiviser, which builds a structured template that
-// answers in fields it declares, and the simple form, which produces the generic
-// {label, description, sources} finding shape from two instructions.
 // A skill as the Markdown file it is passed around as: front matter for what
 // the panel shows, the prompt as the body. The server reads the same shape.
 function skillToMarkdown(s) {
@@ -6179,6 +6173,12 @@ function SkillsAdmin({ server, indexes, currentIndex, onBackToSearch, onChanged,
   )
 }
 
+// Create and edit analysetyper. Built-in types can have their instructions
+// changed and reset; types made here can also be renamed and deleted.
+//
+// Two ways to make one: the veiviser, which builds a structured template that
+// answers in fields it declares, and the simple form, which produces the generic
+// {label, description, sources} finding shape from two instructions.
 function AnalysisAdmin({ server, indexes, currentIndex, onBackToSearch, onChanged, editKey }) {
   const bankName = useBankName()
   const [types, setTypes]   = useState(null)
