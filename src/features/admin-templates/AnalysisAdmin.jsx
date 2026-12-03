@@ -224,10 +224,11 @@ export function AnalysisAdmin({ server, indexes, currentIndex, onBackToSearch, o
   // While a template is being written, it is the only thing on the panel.
   const composing = creating || !!wizard
 
-  // Unsaved work in any of the three forms: closing the panel asks first.
+  // Unsaved work in the forms on the panel: closing the panel asks first. The
+  // instruction editor is a dialog on top, which asks for itself on close.
   const dirty = (creating && JSON.stringify(form) !== JSON.stringify(EMPTY_FORM))
     || (!!wizard && wizardDirty)
-    || (!!editing && JSON.stringify(draft) !== JSON.stringify(draftBase))
+  const draftDirty = !!editing && JSON.stringify(draft) !== JSON.stringify(draftBase)
   useEffect(() => { onDirtyChange?.(dirty) }, [dirty, onDirtyChange])
   useEffect(() => () => onDirtyChange?.(false), [onDirtyChange])
 
@@ -316,6 +317,7 @@ export function AnalysisAdmin({ server, indexes, currentIndex, onBackToSearch, o
         editing={editing}
         busy={busy}
         setEditing={setEditing}
+        dirty={draftDirty}
         editRow={editRow}
         field={field}
         setField={setField}

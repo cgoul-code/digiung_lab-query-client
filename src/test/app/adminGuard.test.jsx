@@ -2,7 +2,7 @@
 // analysemaler panels ask before they throw away a form with unsaved changes,
 // as the documents panel does.
 import { describe, it, expect, vi } from 'vitest'
-import { fireEvent, screen } from '@testing-library/react'
+import { fireEvent, screen, within } from '@testing-library/react'
 import { renderApp } from '../renderApp.jsx'
 
 async function openPanel(user, title) {
@@ -84,5 +84,47 @@ describe('unsaved-changes guard on the analysemaler panel', () => {
     await user.keyboard('{Escape}')
     expect(confirm).toHaveBeenCalledTimes(1)
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+})
+
+describe('unsaved-changes guard on editor dialogs (review D #1)', () => {
+  it('the instruction editor asks before Escape throws away an edit', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true)
+    const { user } = await renderApp()
+    await openPanel(user, 'Administrer analysemaler')
+    await user.click(await screen.findByRole('button', { name: 'Rediger' }))
+    const editor = screen.getByRole('dialog', { name: 'Rediger analysemal' })
+    const name = editor.querySelector('input')
+    await user.type(name, ' 2')
+
+    await user.keyboard('{Escape}')
+    expect(confirm).toHaveBeenCalledTimes(1)
+    expect(confirm.mock.calls[0][0]).toMatch(/Lukke og forkaste endringene\?/)
+    expect(screen.getByRole('dialog', { name: 'Rediger analysemal' })).toBeInTheDocument()
+
+    await user.click(within(editor).getAllByRole('button', { name: 'Lukk' })[0])
+    expect(confirm).toHaveBeenCalledTimes(2)
+    expect(screen.queryByRole('dialog', { name: 'Rediger analysemal' })).not.toBeInTheDocument()
+    // The panel behind stays open.
+    expect(screen.getByRole('dialog', { name: 'Administrer analysemaler' })).toBeInTheDocument()
+  })
+
+  it('the document editor asks on a backdrop click with changes, not without', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    const { user } = await renderApp()
+    const panel = await openPanel(user, 'Administrer dokumentbank')
+    await screen.findByText('Ungdata 2023')
+    await user.click(within(panel).getAllByRole('button', { name: 'Rediger' })[0])
+    let editor = screen.getByRole('dialog', { name: 'Rediger dokument' })
+    await user.keyboard('{Escape}')
+    expect(confirm).not.toHaveBeenCalled()
+    expect(screen.queryByRole('dialog', { name: 'Rediger dokument' })).not.toBeInTheDocument()
+
+    await user.click(within(panel).getAllByRole('button', { name: 'Rediger' })[0])
+    editor = screen.getByRole('dialog', { name: 'Rediger dokument' })
+    await user.type(editor.querySelector('input'), 'x')
+    fireEvent.mouseDown(backdropOf(editor))
+    expect(confirm).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('dialog', { name: 'Rediger dokument' })).toBeInTheDocument()
   })
 })

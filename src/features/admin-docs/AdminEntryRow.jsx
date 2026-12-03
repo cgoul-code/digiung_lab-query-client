@@ -5,6 +5,7 @@ import { TrashIcon } from '../../components/icons.jsx'
 import { LoadingDots } from '../../components/LoadingDots.jsx'
 import { Modal } from '../../components/Modal.jsx'
 import { Tag } from '../../components/Tag.jsx'
+import { DISCARD_EDIT } from '../../content/copy.js'
 import { ADMIN_FIELDS } from '../../content/fields.js'
 import { useCompact, useNarrow } from '../../hooks/useMediaQuery.js'
 import { entryKey, entrySource } from '../../lib/keys.js'
@@ -178,8 +179,13 @@ export function AdminEntryRow({ entry, server, indexName, onSaved, onDeleted, on
 
           <Modal
             open={editing}
-            // Closing mid-save would leave the row showing stale values.
-            onClose={() => { if (!busy && !deriving) cancel() }}
+            // Closing mid-save would leave the row showing stale values, and
+            // closing over unsaved edits asks first.
+            onClose={() => {
+              if (busy || deriving) return
+              if (JSON.stringify(draft) !== JSON.stringify(entry) && !window.confirm(DISCARD_EDIT)) return
+              cancel()
+            }}
             title="Rediger dokument"
             subtitle={entrySource(entry)}
             width={720}>

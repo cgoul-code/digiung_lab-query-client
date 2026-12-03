@@ -1,6 +1,5 @@
 import { useCallback, useRef, useState } from 'react'
-
-const DISCARD_FORM = 'Du har endringer som ikke er lagret.\n\nLukke panelet og forkaste endringene?'
+import { DISCARD_PANEL } from '../content/copy.js'
 
 // Innstillinger and the three admin panels: which is open, which template or
 // skill to open straight into, and leaving the documents panel (which may
@@ -28,13 +27,13 @@ export function useAdminPanels({ setSidebarOpen }) {
   const setSkillsDirty = useCallback((d) => { skillsDirtyRef.current = d }, [])
   const setAnalysesDirty = useCallback((d) => { analysesDirtyRef.current = d }, [])
   const requestCloseSkills = useCallback(() => {
-    if (skillsDirtyRef.current && !window.confirm(DISCARD_FORM)) return
+    if (skillsDirtyRef.current && !window.confirm(DISCARD_PANEL)) return
     skillsDirtyRef.current = false
     setSkillsOpen(false)
     setEditSkillKey('')
   }, [])
   const requestCloseAnalyses = useCallback(() => {
-    if (analysesDirtyRef.current && !window.confirm(DISCARD_FORM)) return
+    if (analysesDirtyRef.current && !window.confirm(DISCARD_PANEL)) return
     analysesDirtyRef.current = false
     closeAnalyses()
   }, [closeAnalyses])

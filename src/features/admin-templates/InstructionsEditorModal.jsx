@@ -1,15 +1,20 @@
 import { AutoTextarea } from '../../components/AutoTextarea.jsx'
 import { Modal } from '../../components/Modal.jsx'
+import { DISCARD_EDIT } from '../../content/copy.js'
 import { btn, inp } from '../../theme/styles.js'
 import { C, metaLabel } from '../../theme/theme.js'
 
 // Editing a template's instructions — and, for one made here, its name,
-// description and default question.
-export function InstructionsEditorModal({ editing, busy, setEditing, editRow, field, setField, err, save }) {
+// description and default question. Escape, the backdrop and «×» ask before
+// they throw away changes; «Avbryt» is the explicit way out.
+export function InstructionsEditorModal({ editing, busy, setEditing, dirty, editRow, field, setField, err, save }) {
   return (
     <Modal
       open={!!editing}
-      onClose={() => { if (!busy) setEditing(null) }}
+      onClose={() => {
+        if (busy || (dirty && !window.confirm(DISCARD_EDIT))) return
+        setEditing(null)
+      }}
       title={editRow?.custom ? 'Rediger analysemal' : 'Rediger instruksjoner'}
       subtitle={editRow?.label || editing}
       width={720}>

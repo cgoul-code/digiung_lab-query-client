@@ -53,3 +53,8 @@ export const REINDEX_INFO = {
     '«Bygg dokumentbanken på nytt» sletter hele banken og bygger den opp fra bunnen av samtlige oppføringer. Det tar mye lengre tid og trengs normalt ikke — bruk den bare hvis banken har blitt inkonsistent, eller etter endringer som må slå gjennom på alt innhold. Dokumentene i listen forsvinner ikke; det er kun det innebygde søkeinnholdet som bygges om.',
   ],
 }
+
+// Asked before an unsaved form is thrown away: a whole admin panel, or one
+// editor dialog inside it.
+export const DISCARD_PANEL = 'Du har endringer som ikke er lagret.\n\nLukke panelet og forkaste endringene?'
+export const DISCARD_EDIT = 'Du har endringer som ikke er lagret.\n\nLukke og forkaste endringene?'
