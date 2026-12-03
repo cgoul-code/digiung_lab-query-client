@@ -56,7 +56,7 @@ describe('run settings drawers for skills', () => {
     await user.click(screen.getByRole('button', { name: 'Analysedybde' }))
     const slider = () => screen.getByRole('slider', { name: 'Antall utdrag' })
     expect(slider()).toHaveValue('6')
-    expect(slider()).toHaveAttribute('max', '30')
+    expect(slider()).toHaveAttribute('max', '100')
 
     fireEvent.change(slider(), { target: { value: '20' } })
     expect(slider()).toHaveValue('20')

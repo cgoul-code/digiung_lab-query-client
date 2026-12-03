@@ -3,7 +3,7 @@ import { useCallback, useState } from 'react'
 // The server's limits for a skill's «top_k» (server/skills/service.py): the
 // default for a skill that names none, and the most a request may ask for.
 export const SKILL_TOP_K_DEFAULT = 10
-export const SKILL_TOP_K_MAX = 30
+export const SKILL_TOP_K_MAX = 100
 
 // How many passages the active skill searches up: the skill's own number until
 // the user picks another, and back to the skill's number whenever the skill or
