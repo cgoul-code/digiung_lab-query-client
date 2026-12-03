@@ -34,7 +34,7 @@ export function AdminPanels({
           setIndexes(prev => prev.includes(name) ? prev : [...prev, name].sort())
           selectedIndexRef.current = name
           setSelectedIndex(name)
-          // A fresh index always defaults to "Fri analyse" — the only type
+          // A fresh index always defaults to "Fri dybdeanalyse" — the only type
           // guaranteed to apply before any per-index types are pinned.
           setQueryType('free')
           // Pick up the analysetyper just pinned to the new index.

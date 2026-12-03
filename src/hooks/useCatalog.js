@@ -51,7 +51,7 @@ export function useCatalog(server, online = true) {
   // still lack the pieces to say. Both calls must be in: queryTypesForIndex
   // filters the QUERY_TYPES catalogue by the bank's pinned keys, so running it
   // on a half-loaded catalogue drops every mal the bank pinned that
-  // /query-types hasn't delivered yet, leaving 'Fri analyse' standing alone.
+  // /query-types hasn't delivered yet, leaving 'Fri dybdeanalyse' standing alone.
   const availableQueryTypes = useMemo(
     () => (indexQueryTypes && queryTypeDefs
       ? queryTypesForIndex(selectedIndex, indexQueryTypes)

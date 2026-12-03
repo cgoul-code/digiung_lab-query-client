@@ -80,7 +80,7 @@ export function defaultQueryTypeKeys() {
   return QUERY_TYPES.map(qt => qt.key)
 }
 
-// Whether a run of this analysetype needs a question typed in. «Fri analyse»
+// Whether a run of this analysetype needs a question typed in. «Fri dybdeanalyse»
 // has nothing else to go on, and neither has a template made here without a
 // standard question; the built-ins fall back to their own standard question.
 export function needsQuestion(queryType) {

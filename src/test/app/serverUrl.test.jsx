@@ -36,7 +36,7 @@ describe('unreachable server (E1)', () => {
     await new Promise(r => setTimeout(r, 100))
     expectOnlyTheOfflineMessage()
     expect(document.querySelector('header select')).toBeNull()
-    expect(screen.queryByRole('button', { name: /^Fri analyse/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Fri dybdeanalyse/ })).not.toBeInTheDocument()
     expect(screen.queryByText('Klar til å analysere på tvers av dokumentene')).not.toBeInTheDocument()
   })
 
@@ -52,7 +52,7 @@ describe('unreachable server (E1)', () => {
     await screen.findByText(`Får ikke kontakt med serveren på ${BAD}`, { exact: false })
     await new Promise(r => setTimeout(r, 100))
     expectOnlyTheOfflineMessage()
-    expect(screen.queryByRole('button', { name: /^Fri analyse/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Fri dybdeanalyse/ })).not.toBeInTheDocument()
   })
 })
 

@@ -1,5 +1,5 @@
 // Phase D usability (C5): «Analyser» with an empty field started a full
-// extraction across every document in «Fri analyse».
+// extraction across every document in «Fri dybdeanalyse».
 import { describe, it, expect } from 'vitest'
 import { screen, waitFor } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
@@ -25,14 +25,14 @@ async function ready() {
 }
 
 describe('empty question (C5)', () => {
-  it('«Fri analyse» refuses an empty question inline and sends nothing', async () => {
+  it('«Fri dybdeanalyse» refuses an empty question inline and sends nothing', async () => {
     const starts = countStarts()
     const { user } = await ready()
     const input = screen.getByLabelText('Spørsmål til dokumentene')
     await user.click(screen.getByRole('button', { name: 'Analyser' }))
 
     const alert = await screen.findByRole('alert')
-    expect(alert).toHaveTextContent('Skriv et spørsmål først — «Fri analyse» trenger et spørsmål')
+    expect(alert).toHaveTextContent('Skriv et spørsmål først — «Fri dybdeanalyse» trenger et spørsmål')
     expect(input).toHaveAttribute('aria-invalid', 'true')
     expect(input).toHaveAccessibleDescription(alert.textContent)
     expect(input).toHaveFocus()

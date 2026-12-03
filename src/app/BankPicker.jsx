@@ -22,7 +22,7 @@ export function BankPicker({ indexes, loading, selectedIndex, selectedIndexRef, 
         onChange={e => {
           selectedIndexRef.current = e.target.value
           setSelectedIndex(e.target.value)
-          // Switching index always proposes "Fri analyse" first.
+          // Switching index always proposes "Fri dybdeanalyse" first.
           setQueryType('free')
         }}
         style={{
