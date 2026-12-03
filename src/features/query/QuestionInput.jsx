@@ -22,19 +22,15 @@ export function QuestionInput({ loading, question, setQuestion, error, runQuery,
           placeholder={placeholder}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? 'analysis-question-error' : undefined}
+          // Always drawn as if focused, so the field stands out as the place to
+          // start. An empty-question error switches it to the danger colours.
           style={{
             flex: 1, minWidth: 0, padding: '12px 16px', borderRadius: 10,
-            border: `1px solid ${error ? C.danger : C.borderHi}`, background: C.surface,
+            border: `1px solid ${error ? C.danger : C.accent}`,
+            boxShadow: `0 0 0 3px ${error ? C.dangerBg : C.accentSoft}`,
+            background: C.surface,
             fontSize: 15, outline: 'none', fontFamily: 'inherit', color: C.text,
             transition: 'border-color .15s ease-out, box-shadow .15s ease-out',
-          }}
-          onFocus={e => {
-            e.target.style.borderColor = C.accent
-            e.target.style.boxShadow = `0 0 0 3px ${C.accentSoft}`
-          }}
-          onBlur={e => {
-            e.target.style.borderColor = error ? C.danger : C.borderHi
-            e.target.style.boxShadow = 'none'
           }}
         />
       </div>
