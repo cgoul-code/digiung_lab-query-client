@@ -124,9 +124,59 @@ describe('boot', () => {
     await user.click(screen.getByRole('button', { name: 'Innstillinger' }))
     await user.click(screen.getByRole('button', { name: /^Server-URL/ }))
     const input = screen.getByDisplayValue(fx.API_BASE)
-    // One change event (as a paste would); typing re-runs the bootstrap per key (audit M4).
+    // One change event, as a paste would.
     fireEvent.change(input, { target: { value: other } })
     await waitFor(() => expect(within(bankSelect).getByRole('option', { name: 'annen_bank' })).toBeInTheDocument())
     expect(within(bankSelect).queryByRole('option', { name: 'Velferd og NAV' })).not.toBeInTheDocument()
+  })
+
+  // Audit M4: every keystroke re-ran the bootstrap against partial hosts
+  // (http://o, http://ot, ...), and the choice was lost on reload.
+  it('typing a Server-URL bootstraps only the finished host, and remembers it (M4)', async () => {
+    const other = 'http://other.test'
+    const hosts = new Set()
+    const onStart = ({ request }) => hosts.add(new URL(request.url).host)
+    server.events.on('request:start', onStart)
+    server.use(
+      http.get(`${other}/health`, () => HttpResponse.json(fx.healthReady)),
+      http.get(`${other}/indexes`, () => HttpResponse.json(['annen_bank'])),
+      http.get(`${other}/bank-labels`, () => HttpResponse.json({})),
+      http.get(`${other}/query-types`, () => HttpResponse.json(fx.queryTypes)),
+      http.get(`${other}/admin/index-query-types`, () => HttpResponse.json({})),
+      http.get(`${other}/admin/example-questions`, () => HttpResponse.json({})),
+      http.get(`${other}/me`, () => HttpResponse.json(fx.meAnonymous)),
+      http.get(`${other}/skills`, () => HttpResponse.json([])),
+      http.get(`${other}/document-store/filter-options`, () => HttpResponse.json({ _entries: [] })),
+    )
+    try {
+      const { user, bankSelect, unmount } = await renderApp()
+      await user.click(screen.getByRole('button', { name: 'Innstillinger' }))
+      await user.click(screen.getByRole('button', { name: /^Server-URL/ }))
+      const input = screen.getByRole('textbox', { name: 'Server-URL' })
+      await user.clear(input)
+      await user.type(input, other)
+      await waitFor(() => expect(within(bankSelect).getByRole('option', { name: 'annen_bank' })).toBeInTheDocument())
+      // (the SPA's own origin is asked for /.auth/me)
+      expect([...hosts].filter(h => h !== window.location.host).sort()).toEqual(['api.test', 'other.test'])
+      expect(window.localStorage.getItem('digiung_lab.server')).toBe(other)
+
+      unmount()
+      render(<App />)
+      expect(await screen.findByDisplayValue('annen_bank')).toBeInTheDocument()
+    } finally {
+      server.events.removeListener('request:start', onStart)
+    }
+  })
+
+  it('an incomplete Server-URL is not used', async () => {
+    const { user } = await renderApp()
+    await user.click(screen.getByRole('button', { name: 'Innstillinger' }))
+    await user.click(screen.getByRole('button', { name: /^Server-URL/ }))
+    const input = screen.getByRole('textbox', { name: 'Server-URL' })
+    await user.clear(input)
+    await user.type(input, 'other.test')
+    expect(screen.getByText(/Skriv en full adresse/)).toBeInTheDocument()
+    await new Promise(r => setTimeout(r, 800))
+    expect(window.localStorage.getItem('digiung_lab.server')).toBeNull()
   })
 })

@@ -263,6 +263,7 @@ const THEME_LIST = Object.entries(THEMES).map(([key, t]) => ({ key, ...t }))
 const DEFAULT_THEME = 'slate'
 const THEME_STORAGE_KEY = 'digiung_lab.theme'
 const INDEX_STORAGE_KEY = 'digiung_lab.index'
+const SERVER_STORAGE_KEY = 'digiung_lab.server'
 const QUERYTYPE_STORAGE_KEY = 'digiung_lab.queryType'
 const HISTORY_STORAGE_KEY = 'digiung_lab.history'
 const SIDEBAR_STORAGE_KEY = 'digiung_lab.sidebarOpen'
@@ -4927,6 +4928,46 @@ function SettingsMenuRow({ title, description, onClick }) {
 
 // Everything administrative, behind one ⚙: the two settings open in place, the
 // two panels take over the screen and close this on the way out.
+// Every server change reruns the whole bootstrap, so the field keeps a draft
+// and only hands over a complete http(s) URL once typing has paused (audit M4).
+const SERVER_URL_DEBOUNCE_MS = 600
+function isHttpUrl(value) {
+  try {
+    const u = new URL(value)
+    return (u.protocol === 'http:' || u.protocol === 'https:') && !!u.hostname
+  } catch { return false }
+}
+function ServerUrlField({ server, onServerChange }) {
+  const [draft, setDraft] = useState(server)
+  const valid = isHttpUrl(draft.trim())
+  useEffect(() => {
+    const value = draft.trim()
+    if (value === server || !isHttpUrl(value)) return
+    const t = setTimeout(() => onServerChange(value), SERVER_URL_DEBOUNCE_MS)
+    return () => clearTimeout(t)
+  }, [draft, server, onServerChange])
+  // Closing the settings before the pause is over still applies a valid URL.
+  const latest = useRef({ draft, server, onServerChange })
+  useEffect(() => { latest.current = { draft, server, onServerChange } })
+  useEffect(() => () => {
+    const { draft: d, server: cur, onServerChange: apply } = latest.current
+    const value = d.trim()
+    if (value !== cur && isHttpUrl(value)) apply(value)
+  }, [])
+  return (
+    <>
+      <input value={draft} onChange={e => setDraft(e.target.value)}
+        aria-label="Server-URL" aria-invalid={!valid || undefined}
+        style={{ width: '100%', padding: '8px 12px', border: `1px solid ${valid ? C.border : C.danger}`, borderRadius: 8, fontSize: 13, boxSizing: 'border-box', fontFamily: 'monospace', background: C.surface, color: C.text }} />
+      <div style={{ fontSize: 12, marginTop: 6, color: valid ? C.textFaint : C.danger }}>
+        {valid
+          ? 'Tas i bruk når du slutter å skrive, og huskes i denne nettleseren.'
+          : 'Skriv en full adresse som begynner med http:// eller https://.'}
+      </div>
+    </>
+  )
+}
+
 function SettingsModal({ open, onClose, server, onServerChange, themeName, onThemeChange, onOpenDocs, onOpenTemplates, onOpenSkills }) {
   const [pane, setPane] = useState('')   // '' is the menu itself
 
@@ -4986,8 +5027,7 @@ function SettingsModal({ open, onClose, server, onServerChange, themeName, onThe
         <>
           {back}
           <div style={{ ...metaLabel, marginBottom: 8 }}>Server-URL</div>
-        <input value={server} onChange={e => onServerChange(e.target.value)}
-          style={{ width: '100%', padding: '8px 12px', border: `1px solid ${C.border}`, borderRadius: 8, fontSize: 13, boxSizing: 'border-box', fontFamily: 'monospace', background: C.surface, color: C.text }} />
+        <ServerUrlField server={server} onServerChange={onServerChange} />
 
         </>
       )}
@@ -6823,7 +6863,21 @@ function ConversationSidebar({ open, onToggle, history, activeId, onSelect, onDe
 }
 
 export default function App() {
-  const [server, setServer]             = useState(webserverEndPoint)
+  const [server, setServer]             = useState(() => {
+    try {
+      const saved = window.localStorage.getItem(SERVER_STORAGE_KEY)
+      if (saved && isHttpUrl(saved)) return saved
+    } catch { /* private window */ }
+    return webserverEndPoint
+  })
+  // Remembered only while it differs from the build's default, so a later
+  // deploy with a new default is not overridden by a stale copy.
+  useEffect(() => {
+    try {
+      if (server === webserverEndPoint) window.localStorage.removeItem(SERVER_STORAGE_KEY)
+      else window.localStorage.setItem(SERVER_STORAGE_KEY, server)
+    } catch { /* private window */ }
+  }, [server])
   const [settingsOpen, setSettingsOpen] = useState(false)
   // Set by the pencil on a template card: which template the analysemaler panel
   // should open for editing. Cleared when the panel closes, or reopening it
