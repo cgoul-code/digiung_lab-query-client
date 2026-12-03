@@ -43,6 +43,30 @@ rapporter bruker alltid byggeverdien.
   besvares av `page.route()` med de samme dataene, så ingen backend trengs.
 - `npm run lint` kjører ESLint.
 
-Testene i `src/test/app/` låser dagens oppførsel før `App.jsx` deles opp.
+Testene i `src/test/app/` låser oppførselen til hele appen og ble skrevet før
+`App.jsx` ble delt opp.
 Tester merket `it.fails` beskriver kjente feil: de viser ønsket oppførsel og
 forventes å feile til feilen er rettet. Da skal `it.fails` byttes til `it`.
+
+## Kodestruktur
+
+Avhengighetene går nedover i lista: `features/` kan bruke alt under seg, men
+`lib/`, `api/`, `content/` og `theme/` importerer ikke komponenter.
+
+- `src/app/` – rotkomponenten `App`, toppfeltet og de delte kontekstene.
+- `src/api/` – `fetch`-hjelpere (`apiFetch`, `fetchWithRetry`) og én modul per
+  API-område. Funksjonene tar server-URL-en som første argument og returnerer
+  `Response`.
+- `src/lib/` – rene hjelpefunksjoner (formatering, CSV, Markdown, historikk,
+  lagring). Har egne enhetstester i `src/test/unit/`.
+- `src/content/` – tekster, spørringstyper, felter og eksempler.
+- `src/theme/` – fargetemaer og felles stilobjekter.
+- `src/components/` – små gjenbrukbare komponenter og ikoner.
+- `src/hooks/` – tilstand og effekter som `App` bruker (tema, historikk,
+  katalog, filtre, kjøring av analyser).
+- `src/features/` – én mappe per del av appen: `query` (spørsmål og filtre),
+  `results`, `history`, `settings` og administrasjonssidene `admin-docs`,
+  `admin-templates` og `admin-skills`.
+
+En `.jsx`-fil eksporterer bare komponenter (krav fra ESLint/react-refresh).
+Hjelpefunksjoner ligger i `.js`-filer ved siden av.
