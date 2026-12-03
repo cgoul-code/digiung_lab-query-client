@@ -13,7 +13,7 @@ import { C, card } from '../../theme/theme.js'
 
 const EMPTY_SKILL = { label: '', description: '', top_k: 10, dialog: false, prompt: '' }
 
-export function SkillsAdmin({ server, indexes, currentIndex, onBackToSearch, onChanged, editKey }) {
+export function SkillsAdmin({ server, indexes, currentIndex, onBackToSearch, onChanged, onDirtyChange, editKey }) {
   const bankName = useBankName()
   const base = server.replace(/\/$/, '')
   const [skills, setSkills]   = useState(null)
@@ -23,6 +23,9 @@ export function SkillsAdmin({ server, indexes, currentIndex, onBackToSearch, onC
   // null when closed; '' for a new skill, otherwise the key being edited.
   const [editing, setEditing] = useState(null)
   const [draft, setDraft]     = useState(EMPTY_SKILL)
+  // What the open form started from, so closing the panel can tell whether
+  // anything typed would be lost.
+  const [draftBase, setDraftBase] = useState(EMPTY_SKILL)
   const [bank, setBank]       = useState(currentIndex || '')
   const [bankPick, setBankPick] = useState(new Set())
   const fileRef = useRef(null)
@@ -85,8 +88,10 @@ export function SkillsAdmin({ server, indexes, currentIndex, onBackToSearch, onC
   }, files.length === 1 ? 'Skillen er lastet opp.' : `${files.length} skills er lastet opp.`)
 
   const startEdit = (s) => {
+    const start = { label: s.label, description: s.description || '', top_k: s.top_k, dialog: !!s.dialog, prompt: s.prompt }
     setEditing(s.key)
-    setDraft({ label: s.label, description: s.description || '', top_k: s.top_k, dialog: !!s.dialog, prompt: s.prompt })
+    setDraft(start)
+    setDraftBase(start)
     setMsg(''); setErr('')
   }
 
@@ -101,6 +106,10 @@ export function SkillsAdmin({ server, indexes, currentIndex, onBackToSearch, onC
     jumpedTo.current = editKey
     startEdit(s)
   })
+
+  const dirty = editing !== null && JSON.stringify(draft) !== JSON.stringify(draftBase)
+  useEffect(() => { onDirtyChange?.(dirty) }, [dirty, onDirtyChange])
+  useEffect(() => () => onDirtyChange?.(false), [onDirtyChange])
 
   const field = { ...inp.text, marginBottom: 10 }
   const lbl = { display: 'block', fontSize: 12, fontWeight: 600, color: C.textMute, marginBottom: 4 }
@@ -161,7 +170,7 @@ export function SkillsAdmin({ server, indexes, currentIndex, onBackToSearch, onC
 
       {/* The skills themselves */}
       <div style={{ display: 'flex', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
-        <button onClick={() => { setEditing(''); setDraft(EMPTY_SKILL); setMsg(''); setErr('') }} disabled={busy} style={btn.ghost}>+ Ny skill</button>
+        <button onClick={() => { setEditing(''); setDraft(EMPTY_SKILL); setDraftBase(EMPTY_SKILL); setMsg(''); setErr('') }} disabled={busy} style={btn.ghost}>+ Ny skill</button>
         <button onClick={() => fileRef.current?.click()} disabled={busy} style={btn.ghost}>↑ Last opp .md</button>
         <input ref={fileRef} type="file" accept=".md,.markdown,.txt,text/markdown,text/plain" multiple hidden
           onChange={e => { const files = [...(e.target.files || [])]; e.target.value = ''; if (files.length) upload(files) }} />

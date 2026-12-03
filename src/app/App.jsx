@@ -38,7 +38,8 @@ export function App() {
     settingsOpen, setSettingsOpen, closeSettings,
     editTemplateKey, editSkillKey, setEditSkillKey,
     analysesOpen, setAnalysesOpen, closeAnalyses, openTemplateEditor,
-    skillsOpen, setSkillsOpen, closeSkills, openSkillEditor,
+    skillsOpen, setSkillsOpen, openSkillEditor,
+    requestCloseSkills, requestCloseAnalyses, setSkillsDirty, setAnalysesDirty,
     setAdminPending, setAdminBusy, registerRollback, leaveAdmin,
     view, setView,
   } = useAdminPanels({ setSidebarOpen })
@@ -218,11 +219,13 @@ export function App() {
           refreshIndexQueryTypes={refreshIndexQueryTypes}
           refreshQueryTypes={refreshQueryTypes}
           skillsOpen={skillsOpen}
-          closeSkills={closeSkills}
+          closeSkills={requestCloseSkills}
+          setSkillsDirty={setSkillsDirty}
           editSkillKey={editSkillKey}
           refreshBankSkills={refreshBankSkills}
           analysesOpen={analysesOpen}
-          closeAnalyses={closeAnalyses}
+          closeAnalyses={requestCloseAnalyses}
+          setAnalysesDirty={setAnalysesDirty}
           editTemplateKey={editTemplateKey}
         />
         <div style={{ flex: 1, minWidth: 0 }}>

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { composeTemplate, saveQueryType } from '../../api/adminTemplates.js'
 import { readJson } from '../../api/client.js'
 import { AutoTextarea } from '../../components/AutoTextarea.jsx'
@@ -14,7 +14,7 @@ import { WizardStepNav } from './wizard/WizardStepNav.jsx'
 import { adoptWizard } from './wizardModel.js'
 
 // `initial` reopens a template the veiviser built; absent, it starts a new one.
-export function TemplateWizard({ base, initial, onCancel, onDone }) {
+export function TemplateWizard({ base, initial, onCancel, onDone, onDirtyChange }) {
   const [step, setStep] = useState(0)
   const [meta, setMeta] = useState(initial?.meta || { key: '', label: '', description: '', default_question: '' })
   const [w, setW] = useState(() => adoptWizard(initial?.wizard))
@@ -22,6 +22,11 @@ export function TemplateWizard({ base, initial, onCancel, onDone }) {
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   const editingKey = initial?.meta?.key || null
+  // The answers the veiviser opened on: anything else is work that closing the
+  // panel would throw away.
+  const [start] = useState(() => JSON.stringify({ meta, w }))
+  const dirty = JSON.stringify({ meta, w }) !== start
+  useEffect(() => { onDirtyChange?.(dirty) }, [dirty, onDirtyChange])
 
   const set = (patch) => setW(prev => ({ ...prev, ...patch }))
 

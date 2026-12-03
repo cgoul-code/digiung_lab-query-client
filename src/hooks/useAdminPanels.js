@@ -1,5 +1,7 @@
 import { useCallback, useRef, useState } from 'react'
 
+const DISCARD_FORM = 'Du har endringer som ikke er lagret.\n\nLukke panelet og forkaste endringene?'
+
 // Innstillinger and the three admin panels: which is open, which template or
 // skill to open straight into, and leaving the documents panel (which may
 // first have to undo the session's list changes).
@@ -16,6 +18,26 @@ export function useAdminPanels({ setSidebarOpen }) {
     setAnalysesOpen(false)
     setEditTemplateKey('')
   }, [])
+
+  // The skills and analysemaler panels tell us when a form in them holds
+  // changes that aren't saved. Escape, the backdrop and «×» then ask first,
+  // as the documents panel does, rather than drop a half-written skill or a
+  // half-done veiviser without a word.
+  const skillsDirtyRef = useRef(false)
+  const analysesDirtyRef = useRef(false)
+  const setSkillsDirty = useCallback((d) => { skillsDirtyRef.current = d }, [])
+  const setAnalysesDirty = useCallback((d) => { analysesDirtyRef.current = d }, [])
+  const requestCloseSkills = useCallback(() => {
+    if (skillsDirtyRef.current && !window.confirm(DISCARD_FORM)) return
+    skillsDirtyRef.current = false
+    setSkillsOpen(false)
+    setEditSkillKey('')
+  }, [])
+  const requestCloseAnalyses = useCallback(() => {
+    if (analysesDirtyRef.current && !window.confirm(DISCARD_FORM)) return
+    analysesDirtyRef.current = false
+    closeAnalyses()
+  }, [closeAnalyses])
 
   // The pencil on a template card: straight into that template's editor.
   const openTemplateEditor = useCallback((key) => {
@@ -90,6 +112,7 @@ export function useAdminPanels({ setSidebarOpen }) {
     editTemplateKey, editSkillKey, setEditSkillKey,
     analysesOpen, setAnalysesOpen, closeAnalyses, openTemplateEditor,
     skillsOpen, setSkillsOpen, closeSkills, openSkillEditor,
+    requestCloseSkills, requestCloseAnalyses, setSkillsDirty, setAnalysesDirty,
     setAdminPending, setAdminBusy, registerRollback, leaveAdmin,
     view, setView,
   }

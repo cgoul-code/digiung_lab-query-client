@@ -9,7 +9,8 @@ export function AdminPanels({
   server, indexes, setIndexes, selectedIndex, selectedIndexRef, setSelectedIndex, setQueryType,
   setBankLabels, setResults, view, leaveAdmin, setAdminPending, setAdminBusy, registerRollback,
   refreshExamples, refreshFilters, refreshIndexQueryTypes, refreshQueryTypes,
-  skillsOpen, closeSkills, editSkillKey, refreshBankSkills, analysesOpen, closeAnalyses, editTemplateKey,
+  skillsOpen, closeSkills, setSkillsDirty, editSkillKey, refreshBankSkills,
+  analysesOpen, closeAnalyses, setAnalysesDirty, editTemplateKey,
 }) {
   return (
     <>
@@ -69,6 +70,7 @@ export function AdminPanels({
         currentIndex={selectedIndex}
         onBackToSearch={closeSkills}
         onChanged={refreshBankSkills}
+        onDirtyChange={setSkillsDirty}
         editKey={editSkillKey}
       />
     </AdminDrawer>
@@ -80,6 +82,7 @@ export function AdminPanels({
         currentIndex={selectedIndex}
         editKey={editTemplateKey}
         onBackToSearch={closeAnalyses}
+        onDirtyChange={setAnalysesDirty}
         onChanged={async () => { await refreshQueryTypes(); await refreshIndexQueryTypes() }}
       />
     </AdminDrawer>
