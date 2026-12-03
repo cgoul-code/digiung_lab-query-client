@@ -7089,7 +7089,12 @@ export default function App() {
   const [optionsErr, setOptionsErr]     = useState('')
   // null until /query-types has answered - same reasoning as indexQueryTypes.
   const [queryTypeDefs, setQueryTypeDefs] = useState(null)
-  const [queryTypesErr, setQueryTypesErr] = useState('')
+  // Two sources, two errors: one answering fine must not wipe the other's.
+  const [catalogErr, setCatalogErr] = useState('')       // /query-types
+  const [bankPinsErr, setBankPinsErr] = useState('')     // /admin/index-query-types
+  const queryTypesErr = catalogErr || bankPinsErr
+  // /indexes failed: without it there is no bank selector at all (audit M14).
+  const [indexesErr, setIndexesErr] = useState('')
   // Bumped when the stored questions change, so the empty state re-renders.
   const [, setExamplesVersion] = useState(0)
   const [filtersOpen, setFiltersOpen]   = useState(false)
@@ -7221,10 +7226,10 @@ export default function App() {
     const base = server.replace(/\/$/, '')
     return apiFetch(`${base}/query-types`)
       .then(readJson)
-      .then(defs => { registerQueryTypes(defs); setQueryTypeDefs(defs); setQueryTypesErr('') })
+      .then(defs => { registerQueryTypes(defs); setQueryTypeDefs(defs); setCatalogErr('') })
       // Say so rather than carrying on: swallowing this used to leave
       // QUERY_TYPES holding only the innebygde maler for the whole session.
-      .catch(() => setQueryTypesErr('Kunne ikke laste analysemalene fra serveren.'))
+      .catch(() => setCatalogErr('Kunne ikke laste analysemalene fra serveren.'))
   }, [server])
 
   // Per-index analysetype overrides ({ indexName: [keys] }); needed before we
@@ -7235,13 +7240,13 @@ export default function App() {
       .then(readJson)
       .then(map => {
         const m = map && typeof map === 'object' ? map : {}
-        setIndexQueryTypes(m); setQueryTypesErr('')
+        setIndexQueryTypes(m); setBankPinsErr('')
         return m
       })
       // Deliberately not {} - that reads as "no bank pins anything" and would
       // offer every mal as though nothing had ever been saved.
       .catch(() => {
-        setQueryTypesErr('Kunne ikke laste hvilke analysemaler banken tilbyr.')
+        setBankPinsErr('Kunne ikke laste hvilke analysemaler banken tilbyr.')
         return null
       })
   }, [server])
@@ -7254,6 +7259,7 @@ export default function App() {
     apiFetch(`${base}/indexes`)
       .then(readJson)
       .then(list => {
+        setIndexesErr('')
         setIndexes(list)
         if (list.length && !selectedIndexRef.current) {
           // Restore the last-used index when it still exists, else default to first.
@@ -7264,7 +7270,7 @@ export default function App() {
           setSelectedIndex(initial)
         }
       })
-      .catch(() => {})
+      .catch(e => setIndexesErr(`Kunne ikke laste dokumentbankene fra serveren. ${e.message}`))
     refreshIndexQueryTypes()
     refreshQueryTypes()
     refreshExamples()
@@ -7814,6 +7820,15 @@ export default function App() {
         </AdminDrawer>
         <div style={{ flex: 1, minWidth: 0 }}>
       <div style={{ maxWidth: 1440, margin: '0 auto', padding: '32px 32px 64px' }}>
+
+        {indexesErr && (
+          <div role="alert" style={{
+            ...card, padding: '0.9rem 1.25rem', marginBottom: 16,
+            border: `1px solid ${C.danger}`, background: C.dangerBg, color: C.danger, fontSize: 13.5,
+          }}>
+            {indexesErr} Last siden på nytt, eller kontroller Server-URL under Innstillinger.
+          </div>
+        )}
 
         {/* Index-load readiness banner — querying is blocked until ready */}
         {health.state !== 'ready' && (

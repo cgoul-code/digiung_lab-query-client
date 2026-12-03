@@ -80,23 +80,9 @@ describe('boot', () => {
     expect(screen.queryByRole('button', { name: /^Fri analyse/ })).not.toBeInTheDocument()
   })
 
-  // Found while writing these tests: refreshIndexQueryTypes() clears the shared
-  // queryTypesErr on success, so when /admin/index-query-types answers after a
-  // failed /query-types the error is wiped and the tiles say "Henter
-  // analysemaler…" forever.
-  it('current behaviour: the /query-types error is wiped when /admin/index-query-types answers later', async () => {
-    server.use(
-      http.get(api('/query-types'), () => HttpResponse.json({ error: 'boom' }, { status: 500 })),
-      http.get(api('/admin/index-query-types'), async () => { await delay(80); return HttpResponse.json(fx.indexQueryTypes) }),
-    )
-    render(<App />)
-    await screen.findByDisplayValue('Ungdata-rapporter')
-    await new Promise(r => setTimeout(r, 200))
-    expect(screen.getByText(/Henter analysemaler/)).toBeInTheDocument()
-    expect(screen.queryByText(/Kunne ikke laste analysemalene/)).not.toBeInTheDocument()
-  })
-
-  it.fails('desired: the /query-types error survives a later /admin/index-query-types answer', async () => {
+  // Found in phase A: refreshIndexQueryTypes() cleared the shared error on
+  // success, so a failed /query-types was wiped when the pins answered later.
+  it('the /query-types error survives a later /admin/index-query-types answer', async () => {
     server.use(
       http.get(api('/query-types'), () => HttpResponse.json({ error: 'boom' }, { status: 500 })),
       http.get(api('/admin/index-query-types'), async () => { await delay(80); return HttpResponse.json(fx.indexQueryTypes) }),
@@ -107,16 +93,8 @@ describe('boot', () => {
     expect(screen.getByText(/Kunne ikke laste analysemalene/)).toBeInTheDocument()
   })
 
-  it('current behaviour: a failing /indexes is silent (no bank selector, no message)', async () => {
-    server.use(http.get(api('/indexes'), () => HttpResponse.json({ error: 'boom' }, { status: 500 })))
-    render(<App />)
-    await screen.findByRole('button', { name: /^Fri analyse/ })
-    expect(screen.queryByText('Dokumentbank:')).not.toBeInTheDocument()
-    expect(screen.queryByText(/Kunne ikke laste dokumentbank/i)).not.toBeInTheDocument()
-  })
-
-  // Audit M14: the user gets no explanation when the bank list fails to load.
-  it.fails('desired (M14): a failing /indexes shows an error message', async () => {
+  // Audit M14: the user got no explanation when the bank list failed to load.
+  it('a failing /indexes shows an error message (M14)', async () => {
     server.use(http.get(api('/indexes'), () => HttpResponse.json({ error: 'boom' }, { status: 500 })))
     render(<App />)
     expect(await screen.findByText(/Kunne ikke laste dokumentbank/i, {}, { timeout: 1500 })).toBeInTheDocument()
