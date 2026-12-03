@@ -1,5 +1,5 @@
-import { buildListTree, INLINE_MD, parseMarkdown } from '../../lib/markdown.js'
 import { describe, it, expect } from 'vitest'
+import { buildListTree, INLINE_MD, parseMarkdown } from '../../lib/markdown.js'
 
 describe('parseMarkdown', () => {
   it('reads headings and joins paragraph lines', () => {

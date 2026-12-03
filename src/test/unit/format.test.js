@@ -1,5 +1,5 @@
-import { formatBytes, formatEta, mdSlug, pageLocator, relTime, reportFilename } from '../../lib/format.js'
 import { describe, it, expect, vi, afterEach } from 'vitest'
+import { formatBytes, formatEta, mdSlug, pageLocator, relTime, reportFilename } from '../../lib/format.js'
 
 describe('relTime', () => {
   afterEach(() => vi.useRealTimers())

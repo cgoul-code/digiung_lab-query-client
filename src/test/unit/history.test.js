@@ -1,5 +1,5 @@
-import { HISTORY_MAX, historyKey, loadHistory, persistHistory } from '../../lib/history.js'
 import { describe, it, expect } from 'vitest'
+import { HISTORY_MAX, historyKey, loadHistory, persistHistory } from '../../lib/history.js'
 
 describe('history storage', () => {
   it('namespaces the key per user', () => {

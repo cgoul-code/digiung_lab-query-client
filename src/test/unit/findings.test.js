@@ -1,5 +1,5 @@
-import { chunksForPages, normTitle } from '../../lib/findings.js'
 import { describe, it, expect } from 'vitest'
+import { chunksForPages, normTitle } from '../../lib/findings.js'
 
 describe('normTitle', () => {
   it('compares words only', () => {

@@ -1,6 +1,6 @@
+import { describe, it, expect } from 'vitest'
 import { AGG_RULES } from '../../content/templateWizard.js'
 import { adoptRows, adoptWizard, rulesFromKeys } from '../../features/admin-templates/wizardModel.js'
-import { describe, it, expect } from 'vitest'
 
 describe('wizard model', () => {
   it('seeds rules from ticked keys', () => {

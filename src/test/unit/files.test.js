@@ -1,5 +1,5 @@
-import { classifyPick, titleFromFilename } from '../../lib/files.js'
 import { describe, it, expect } from 'vitest'
+import { classifyPick, titleFromFilename } from '../../lib/files.js'
 
 describe('titleFromFilename', () => {
   it('drops the extension and underscores', () => {

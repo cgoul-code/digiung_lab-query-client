@@ -1,6 +1,6 @@
-import { BankLabelsContext, ServerContext, useBankName, useDocHref } from '../../app/contexts.js'
 import { describe, it, expect } from 'vitest'
 import { renderHook } from '@testing-library/react'
+import { BankLabelsContext, ServerContext, useBankName, useDocHref } from '../../app/contexts.js'
 
 describe('useDocHref', () => {
   const wrapper = ({ children }) => <ServerContext.Provider value="http://api.test/">{children}</ServerContext.Provider>

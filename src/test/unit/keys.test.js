@@ -1,5 +1,5 @@
-import { bankKeyFromLabel, entryKey, entrySource, slugKey, uniqueKey } from '../../lib/keys.js'
 import { describe, it, expect } from 'vitest'
+import { bankKeyFromLabel, entryKey, entrySource, slugKey, uniqueKey } from '../../lib/keys.js'
 
 describe('bankKeyFromLabel', () => {
   it('keeps a valid key as typed', () => {

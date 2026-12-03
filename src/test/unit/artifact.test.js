@@ -1,7 +1,7 @@
+import { describe, it, expect } from 'vitest'
 import {
   ARTIFACT_CSP, ARTIFACT_RESIZE, artifactSrcDoc, splitArtifact, withSources,
 } from '../../lib/artifact.js'
-import { describe, it, expect } from 'vitest'
 
 describe('splitArtifact', () => {
   it('finds a fenced html block', () => {
