@@ -174,6 +174,23 @@ describe('aggregate analysis', () => {
     expect(screen.queryByText('Aggregert analyse')).not.toBeInTheDocument()
   })
 
+  // Audit H4: cards were keyed by array index, so a new result (prepended)
+  // inherited the open/closed state of the card that used to be first.
+  it('a new result does not inherit the UI state of an older card (H4)', async () => {
+    const { user } = await renderApp()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Analyser' })).toBeEnabled())
+    await user.click(screen.getByRole('button', { name: 'Analyser' }))
+    await user.click(await screen.findByText('Analyse per funn (2)', {}, POLL_WAIT))
+    const isOpen = (card) => !!within(card).getByText(/^Analyse per funn/).previousSibling.style.transform.includes('rotate')
+    expect(isOpen(resultCard())).toBe(true)
+
+    await user.click(screen.getByRole('button', { name: 'Analyser' }))
+    await waitFor(() => expect(screen.getAllByText('Analyse per funn (2)')).toHaveLength(2), POLL_WAIT)
+    const [newer, older] = screen.getAllByText('Aggregert analyse').map(el => el.parentElement.parentElement)
+    expect(isOpen(newer)).toBe(false)
+    expect(isOpen(older)).toBe(true)
+  })
+
   it('dismissing a finished result removes the card but keeps the log entry', async () => {
     const { user } = await renderApp()
     await waitFor(() => expect(screen.getByRole('button', { name: 'Analyser' })).toBeEnabled())
