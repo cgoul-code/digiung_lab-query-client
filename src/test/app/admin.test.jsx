@@ -209,3 +209,79 @@ describe('new bank URL download polling (H3)', () => {
     expect(polls()).toBe(n)
   })
 })
+
+// Server phase B contract: builds, bank names and bank deletion.
+describe('admin against the phase B server contract', () => {
+  it('follows a build that is already running (409 build_running) and ends only on status "done"', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const polls = []
+    let entriesLoads = 0
+    server.use(
+      http.post(api('/admin/reindex'), () => HttpResponse.json({
+        error: '«ungdata» bygges allerede. Vent til byggingen er ferdig.', code: 'build_running', job_id: 'running-1',
+      }, { status: 409 })),
+      http.get(api('/admin/reindex/:jobId'), ({ params, request }) => {
+        if (params.jobId === 'pending') return HttpResponse.json(fx.reindexPending('ungdata'))
+        const last = Number(new URL(request.url).searchParams.get('last'))
+        polls.push([params.jobId, last])
+        // Ingest's 'done' arrives before the reload; status stays running until then.
+        if (polls.length === 1) return HttpResponse.json({ status: 'running', events: fx.reindexEvents.slice(0, 2), total: 2 })
+        return HttpResponse.json({ status: 'done', events: fx.reindexEvents.slice(last), total: 3 })
+      }),
+      http.get(api('/admin/entries'), ({ request }) => {
+        entriesLoads++
+        return HttpResponse.json(fx.adminEntries(new URL(request.url).searchParams.get('index_name')))
+      }),
+    )
+    const { user } = await renderApp()
+    await openSettingsRow(user, 'Administrer dokumentbank')
+    await screen.findByText('Ungdata 2023')
+    const loadsBefore = entriesLoads
+    await user.click(screen.getByRole('button', { name: 'Bygg dokumentbanken på nytt' }))
+    expect(await screen.findByText(/En bygging av denne dokumentbanken kjørte allerede/)).toBeInTheDocument()
+    expect(screen.queryByText(/bygges allerede/)).not.toBeInTheDocument()
+    // After the first poll (ingest 'done', status running) the build is not over.
+    await waitFor(() => expect(polls).toHaveLength(1))
+    expect(entriesLoads).toBe(loadsBefore)
+    // The second poll carries status 'done': the panel reloads the list.
+    await waitFor(() => expect(entriesLoads).toBeGreaterThan(loadsBefore), { timeout: 3000 })
+    expect(polls[0][0]).toBe('running-1')
+  })
+
+  it('shows a 429 too_many_jobs on build start', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    server.use(http.post(api('/admin/reindex'), () => HttpResponse.json({
+      error: 'For mange byggejobber kjører akkurat nå. Prøv igjen om litt.', code: 'too_many_jobs',
+    }, { status: 429 })))
+    const { user } = await renderApp()
+    await openSettingsRow(user, 'Administrer dokumentbank')
+    await screen.findByText('Ungdata 2023')
+    await user.click(screen.getByRole('button', { name: 'Bygg dokumentbanken på nytt' }))
+    expect(await screen.findByText('For mange byggejobber kjører akkurat nå. Prøv igjen om litt.')).toBeInTheDocument()
+  })
+
+  it('refuses a new bank name starting with "_" without calling the server', async () => {
+    let created = false
+    server.use(http.post(api('/admin/indexes'), () => { created = true; return HttpResponse.json({ ok: true }) }))
+    const { user } = await renderApp()
+    await openSettingsRow(user, 'Administrer dokumentbank')
+    await user.click(await screen.findByRole('button', { name: '+ Ny dokumentbank' }))
+    await user.type(screen.getByPlaceholderText('f.eks. Helsenorge-artikler'), '_intern')
+    await user.click(screen.getByRole('button', { name: 'Opprett' }))
+    expect(await screen.findByText('Navnet kan ikke begynne med understrek (_).')).toBeInTheDocument()
+    expect(created).toBe(false)
+  })
+
+  it('tells the user when files were kept because other banks use them', async () => {
+    const alert = vi.spyOn(window, 'alert').mockImplementation(() => {})
+    server.use(http.delete(api('/admin/indexes'), () => HttpResponse.json({ ok: true, removed: fx.removedBank('ungdata', 2) })))
+    const { user } = await renderApp()
+    await openSettingsRow(user, 'Administrer dokumentbank')
+    await screen.findByText('Ungdata 2023')
+    await user.click(screen.getByRole('button', { name: 'Slett dokumentbank' }))
+    await user.type(screen.getByLabelText(/for å bekrefte/), 'ungdata')
+    await user.click(screen.getByRole('button', { name: 'Slett permanent' }))
+    await waitFor(() => expect(alert).toHaveBeenCalled())
+    expect(alert.mock.calls[0][0]).toMatch(/2 filer ble beholdt på serveren fordi andre dokumentbanker bruker dem/)
+  })
+})

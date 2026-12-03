@@ -147,6 +147,20 @@ export function adminEntries(indexName) {
 export function reindexPending(indexName) {
   return { ok: true, total: adminEntries(indexName).entries.length, to_ingest: [], to_prune: 0 }
 }
+// POST /admin/reindex -> { job_id, mode }; GET /admin/reindex/<job_id>?last=N.
+// 409 {code: 'build_running', job_id} when the bank is already building,
+// 429 {code: 'too_many_jobs'} when too many builds run.
+export const reindexJobId = 'build-1'
+export const reindexEvents = [
+  { event: 'start', total: 1, message: 'Starter' },
+  { event: 'done', message: 'Ferdig', ingested: 1, skipped: 0, failed: 0 },
+  { event: 'reload', message: "In-memory index 'ungdata' reloaded" },
+]
+// DELETE /admin/indexes -> removed; data_dir is false and kept_files > 0 when
+// files are kept because other banks reference them.
+export function removedBank(name, keptFiles = 0) {
+  return { entries: name === 'ungdata' ? 3 : 1, index_dir: true, data_dir: keptFiles === 0, blobs: 0, kept_files: keptFiles }
+}
 // GET /admin/entries/stats
 export function entryStats(indexName) {
   return { index_name: indexName, documents: adminEntries(indexName).entries.length, pages: {}, index_loaded: true }

@@ -135,6 +135,18 @@ describe('aggregate analysis', () => {
     expect(screen.queryByText(/server_not_ready/)).not.toBeInTheDocument()
   })
 
+  it('a 429 too_many_jobs on start shows the server message and no stuck card', async () => {
+    server.use(http.post(api('/aggregate/stream'), () => HttpResponse.json({
+      error: 'For mange analyser kjører akkurat nå. Prøv igjen om litt.', code: 'too_many_jobs',
+    }, { status: 429 })))
+    const { user } = await renderApp()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Analyser' })).toBeEnabled())
+    await user.click(screen.getByRole('button', { name: 'Analyser' }))
+    expect(await screen.findAllByText('For mange analyser kjører akkurat nå. Prøv igjen om litt.')).not.toHaveLength(0)
+    expect(screen.queryByText('kjører…')).not.toBeInTheDocument()
+    expect(within(resultCard()).getByRole('button', { name: 'Fjern resultatet fra visningen' })).toBeInTheDocument()
+  })
+
   it('an HTML 502 from the front end shows a readable message, not a JSON parse error (M1)', async () => {
     server.use(http.post(api('/aggregate/stream'), () => new HttpResponse('<html><body>502 Bad Gateway</body></html>', {
       status: 502, headers: { 'Content-Type': 'text/html' },

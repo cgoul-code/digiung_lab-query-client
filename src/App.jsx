@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback, useMemo, createContext, useContext } from 'react'
+import { ApiError, apiFetch, readJson } from './api.js'
 
 function LoadingDots() {
   const [dots, setDots] = useState(1)
@@ -1576,62 +1577,6 @@ function lockedWhile(locked) {
   return locked ? { pointerEvents: 'none', opacity: 0.4, userSelect: 'none' } : null
 }
 
-// ── Reading API answers ──────────────────────────────────────────────────────
-// Azure answers a 502/504 or a too-large upload (413) with an HTML page, so
-// parsing every answer as JSON used to show the user «Unexpected token '<'».
-// All calls go through apiFetch() and readJson(): failures become an ApiError
-// whose message is fit to show as is.
-class ApiError extends Error {
-  constructor(message, status, data = null) {
-    super(message)
-    this.name = 'ApiError'
-    this.status = status   // 0 when the server could not be reached at all
-    this.data = data       // the JSON body of an error answer, if there was one
-  }
-}
-
-const NETWORK_ERROR_MESSAGE = 'Får ikke kontakt med serveren. Den kan være i ferd med å starte — prøv igjen om litt.'
-
-function httpErrorMessage(status) {
-  if (status === 413) return 'Filen er for stor for serveren (feil 413).'
-  if (status === 401 || status === 403) return `Ingen tilgang (feil ${status}).`
-  if (status === 404) return 'Fant ikke det som ble etterspurt på serveren (feil 404).'
-  if (status === 502 || status === 503 || status === 504) {
-    return `Serveren svarer ikke akkurat nå (feil ${status}). Den kan være i ferd med å starte — prøv igjen om litt.`
-  }
-  return `Serveren svarte med en feil (${status}).`
-}
-
-// fetch() that turns «could not connect» into an ApiError with status 0.
-// Aborts are passed through untouched.
-async function apiFetch(url, options) {
-  try {
-    return await fetch(url, options)
-  } catch (e) {
-    if (e?.name === 'AbortError') throw e
-    throw new ApiError(NETWORK_ERROR_MESSAGE, 0)
-  }
-}
-
-// The JSON body of a successful answer. Throws an ApiError otherwise, using
-// the server's own message (`message`, then `error`) when it sent one.
-async function readJson(res) {
-  const type = res.headers.get('content-type') || ''
-  let data
-  let parsed = false
-  if (/json/i.test(type)) {
-    try { data = await res.json(); parsed = true } catch { /* fall through */ }
-  }
-  if (!res.ok) {
-    const own = parsed && data && typeof data === 'object' ? (data.message || data.error) : ''
-    throw new ApiError(typeof own === 'string' && own ? own : httpErrorMessage(res.status), res.status, parsed ? data : null)
-  }
-  if (!parsed) {
-    throw new ApiError('Serveren svarte med noe annet enn ventet. Kontroller Server-URL, eller prøv igjen om litt.', res.status)
-  }
-  return data
-}
-
 // A server that is still loading its indexes refuses connections outright, so
 // the fetch throws rather than returning a status. Both that and a 502/503/504
 // mean «not up yet» — worth waiting for, unlike a 404 or a 400.
@@ -2686,6 +2631,8 @@ function ReindexPanel({ server, indexName, onDone, onBusyChange, onRepaired, toI
   const [err, setErr] = useState('')
   const [docFilter, setDocFilter] = useState('all')   // 'all' | 'new' | 'skipped' | 'failed'
   const [interrupted, setInterrupted] = useState(false)
+  // Set when «Bygg» found a build of this bank already running and follows it.
+  const [attached, setAttached] = useState(false)
 
   // Repairing the ingest manifest: a bank built before the manifest existed has
   // a full index and no record of it, so everything reads as unbuilt and an
@@ -2744,11 +2691,10 @@ function ReindexPanel({ server, indexName, onDone, onBusyChange, onRepaired, toI
         if (cancelled) return
         const initialEvents = data.events || []
         eventCountRef.current = initialEvents.length
-        // If server already emitted a terminal 'done' event, treat the job as finished
-        // even if data.status hasn't been updated to 'done' yet.
-        const hasDone = initialEvents.some(e => e.event === 'done')
-        const hasError = initialEvents.some(e => e.event === 'error')
-        const effectiveStatus = hasDone ? 'done' : hasError ? 'error' : data.status
+        // The server's status is the truth: it turns 'done' only after the new
+        // index is reloaded into memory, which comes after ingest's own
+        // 'done' event — finishing on that event was too early.
+        const effectiveStatus = data.status
         setJob({ status: effectiveStatus, events: initialEvents })
         if (effectiveStatus === 'running') {
           setBusy(true)
@@ -2775,15 +2721,24 @@ function ReindexPanel({ server, indexName, onDone, onBusyChange, onRepaired, toI
 
     if (pollTimer.current) { clearTimeout(pollTimer.current); pollTimer.current = null }
     eventCountRef.current = 0
-    setBusy(true); setErr(''); setJob({ status: 'running', events: [] })
+    setBusy(true); setErr(''); setAttached(false); setJob({ status: 'running', events: [] })
     try {
       const base = server.replace(/\/$/, '')
       const url = `${base}/admin/reindex?index_name=${encodeURIComponent(indexName)}&mode=${mode}`
       const res = await apiFetch(url, { method: 'POST' })
-      const data = await readJson(res)
+      let jobId
+      try {
+        jobId = (await readJson(res)).job_id
+      } catch (e) {
+        // This bank is already building (another tab or admin): follow that
+        // build instead of failing.
+        if (e.data?.code !== 'build_running' || !e.data.job_id) throw e
+        jobId = e.data.job_id
+        setAttached(true)
+      }
       setInterrupted(false)
-      try { localStorage.setItem(storageKey, data.job_id) } catch { /* ignore */ }
-      poll(data.job_id)
+      try { localStorage.setItem(storageKey, jobId) } catch { /* ignore */ }
+      poll(jobId)
     } catch (e) { setErr(e.message); setBusy(false); setJob(null) }
   }
 
@@ -2803,12 +2758,8 @@ function ReindexPanel({ server, indexName, onDone, onBusyChange, onRepaired, toI
       const data = await readJson(res)
       const newEvents = data.events || []
       eventCountRef.current += newEvents.length
-      // Detect terminal events locally — server may lag updating `status` after emitting `done`.
-      const hasTerminal = newEvents.some(e => e.event === 'done' || e.event === 'error')
-      const terminalEvent = newEvents.find(e => e.event === 'done')
-        ? 'done'
-        : newEvents.find(e => e.event === 'error') ? 'error' : null
-      const effectiveStatus = hasTerminal ? terminalEvent : data.status
+      // Only the server's status ends the job (see the resume effect above).
+      const effectiveStatus = data.status
       setJob(j => ({ status: effectiveStatus, events: [...(j?.events || []), ...newEvents] }))
       if (effectiveStatus === 'running') {
         pollTimer.current = setTimeout(() => poll(jobId), 700)
@@ -2979,6 +2930,11 @@ function ReindexPanel({ server, indexName, onDone, onBusyChange, onRepaired, toI
         </div>
       )}
 
+      {attached && job?.status === 'running' && (
+        <div style={{ fontSize: 12, color: C.textMute, marginTop: 10 }}>
+          En bygging av denne dokumentbanken kjørte allerede. Viser fremdriften for den.
+        </div>
+      )}
       {err && <div style={{ fontSize: 12, color: C.danger, marginTop: 10 }}>{err}</div>}
 
       {interrupted && (
@@ -3969,6 +3925,11 @@ function AdminView({ server, indexName, indexes, onSelectIndex, onBackToSearch, 
       setCreateErr('Navnet må inneholde minst én bokstav eller ett tall')
       return
     }
+    // The server reserves keys starting with «_» for its own use.
+    if (name.startsWith('_')) {
+      setCreateErr('Navnet kan ikke begynne med understrek (_).')
+      return
+    }
     setCreateBusy(true); setCreateErr(''); setMaterializeStatus('')
     try {
       const base = server.replace(/\/$/, '')
@@ -4080,6 +4041,11 @@ function AdminView({ server, indexName, indexes, onSelectIndex, onBackToSearch, 
       // The bank is gone, so nothing about it is pending any more.
       onPendingChange?.(false)
       baselineRef.current = null
+      const kept = data.removed?.kept_files || 0
+      if (kept > 0) {
+        window.alert(`«${bankName(indexName)}» er slettet. ${kept} ${kept === 1 ? 'fil ble' : 'filer ble'} `
+          + 'beholdt på serveren fordi andre dokumentbanker bruker dem.')
+      }
       onIndexDeleted?.(indexName, data.removed)
     } catch (e) {
       setDeleteErr(e.message)
@@ -4529,7 +4495,7 @@ function AdminView({ server, indexName, indexes, onSelectIndex, onBackToSearch, 
           <strong>Dette kan ikke angres.</strong> Alt som hører til «{bankName(indexName)}» slettes permanent:
           <ul style={{ margin: '8px 0 0', paddingLeft: 20 }}>
             <li>{entries == null ? 'alle' : entries.length} oppføringer i dokumentlisten</li>
-            <li>alle opplastede filer på serveren</li>
+            <li>opplastede filer på serveren som ingen annen dokumentbank bruker</li>
             <li>den bygde dokumentbanken (vektorindeksen) og kopiene i skylagringen</li>
           </ul>
         </div>
@@ -5987,7 +5953,11 @@ function SkillsAdmin({ server, indexes, currentIndex, onBackToSearch, onChanged,
     `Lagret. «${bankName(bank)}» tilbyr ${bankPick.size} ${bankPick.size === 1 ? 'skill' : 'skills'}.`)
 
   const saveDraft = () => run(async () => {
-    const body = { label: draft.label, description: draft.description, top_k: draft.top_k, dialog: !!draft.dialog, prompt: draft.prompt }
+    const topK = Number(draft.top_k)
+    if (!Number.isInteger(topK) || topK < 1 || topK > 50) {
+      throw new Error('Antall tekstbiter må være et heltall fra 1 til 50.')
+    }
+    const body = { label: draft.label, description: draft.description, top_k: topK, dialog: !!draft.dialog, prompt: draft.prompt }
     if (editing) await call(`${base}/admin/skills/${encodeURIComponent(editing)}`, 'PUT', body)
     else await call(`${base}/admin/skills`, 'POST', { ...body, banks: bank ? [bank] : [] })
     setEditing(null)
@@ -6100,7 +6070,7 @@ function SkillsAdmin({ server, indexes, currentIndex, onBackToSearch, onChanged,
           <label style={lbl}>Beskrivelse (vises på ruten i søket)</label>
           <input value={draft.description} onChange={e => setDraft(d => ({ ...d, description: e.target.value }))} style={field} />
           <label style={lbl}>Antall tekstbiter fra banken (1–30)</label>
-          <input type="number" min={1} max={30} value={draft.top_k}
+          <input type="number" min={1} max={50} value={draft.top_k}
             onChange={e => setDraft(d => ({ ...d, top_k: e.target.value }))} style={{ ...field, width: 100 }} />
           <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, marginBottom: 12, cursor: 'pointer' }}>
             <input type="checkbox" checked={!!draft.dialog} style={{ marginTop: 3 }}

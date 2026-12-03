@@ -66,6 +66,21 @@ export const handlers = [
     return HttpResponse.json(fx.reindexPending(name))
   }),
   http.get(api('/admin/reports'), () => HttpResponse.json(fx.adminReports)),
+  // Build: start, then poll. The server turns status 'done' only after the
+  // 'reload' event, which follows ingest's own 'done' event.
+  http.post(api('/admin/reindex'), ({ request }) => {
+    const mode = new URL(request.url).searchParams.get('mode') || 'incremental'
+    return HttpResponse.json({ job_id: fx.reindexJobId, mode })
+  }),
+  http.get(api('/admin/reindex/:jobId'), ({ request }) => {
+    const last = Number(new URL(request.url).searchParams.get('last') || 0)
+    const events = fx.reindexEvents
+    return HttpResponse.json({ status: 'done', events: events.slice(last), total: events.length })
+  }),
+  http.delete(api('/admin/indexes'), ({ request }) => {
+    const name = new URL(request.url).searchParams.get('index_name') || ''
+    return HttpResponse.json({ ok: true, name, removed: fx.removedBank(name) })
+  }),
 
   // Admin: skills and templates panels
   http.get(api('/admin/skills'), () => HttpResponse.json(fx.adminSkills)),
