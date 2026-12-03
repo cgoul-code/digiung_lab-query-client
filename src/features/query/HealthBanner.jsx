@@ -20,7 +20,7 @@ export function HealthBanner({ health }) {
               : health.state === 'connecting' ? 'Serveren starter opp…'
               : 'Laster inn dokumentbanker…'}
           </div>
-          <div style={{ fontSize: 13, color: C.textMute }}>
+          <div style={{ fontSize: 13, color: C.textMute, overflowWrap: 'break-word' }}>
             {health.message || (health.state === 'error'
               ? 'Kunne ikke laste alle dokumentbankene.'
               : 'Venter på at alle dokumentbanker er lastet inn før analyse kan kjøres.')}

@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import { Modal } from '../../components/Modal.jsx'
+import { useNarrow } from '../../hooks/useMediaQuery.js'
+import { tapTarget } from '../../theme/styles.js'
 import { C, metaLabel } from '../../theme/theme.js'
 import { THEME_LIST } from '../../theme/themes.js'
 import { ServerUrlField } from './ServerUrlField.jsx'
@@ -12,6 +14,7 @@ import { SettingsMenuRow } from './SettingsMenuRow.jsx'
 // two panels take over the screen and close this on the way out.
 export function SettingsModal({ open, onClose, server, onServerChange, themeName, onThemeChange, onOpenDocs, onOpenTemplates, onOpenSkills }) {
   const [pane, setPane] = useState('')   // '' is the menu itself
+  const tap = tapTarget(useNarrow())
 
   // Each open starts at the menu — a pane left over from last time is not where
   // anyone expects to land. Adjusted during render, like Modal's own size.
@@ -26,7 +29,7 @@ export function SettingsModal({ open, onClose, server, onServerChange, themeName
       display: 'inline-flex', alignItems: 'center', gap: 6, marginBottom: 16,
       padding: '6px 12px', borderRadius: 8, cursor: 'pointer',
       border: `1px solid ${C.border}`, background: C.surface, color: C.textMute,
-      fontSize: 12.5, fontFamily: 'inherit',
+      fontSize: 12.5, fontFamily: 'inherit', ...tap,
     }}>‹ Innstillinger</button>
   )
 
@@ -59,7 +62,7 @@ export function SettingsModal({ open, onClose, server, onServerChange, themeName
             <button onClick={onClose} style={{
               padding: '8px 18px', borderRadius: 8, border: `1px solid ${C.border}`,
               background: C.surface, color: C.text, cursor: 'pointer',
-              fontSize: 13, fontWeight: 600, fontFamily: 'inherit',
+              fontSize: 13, fontWeight: 600, fontFamily: 'inherit', ...tap,
             }}>Lukk</button>
           </div>
         </div>
@@ -89,7 +92,7 @@ export function SettingsModal({ open, onClose, server, onServerChange, themeName
                   border: `1px solid ${selected ? C.accent : C.border}`,
                   background: selected ? C.accentBg : C.surface,
                   color: selected ? C.accent : C.text,
-                  fontSize: 13, fontWeight: 500, fontFamily: 'inherit',
+                  fontSize: 13, fontWeight: 500, fontFamily: 'inherit', ...tap,
                 }}>
                 <span style={{
                   width: 16, height: 16, borderRadius: 999,

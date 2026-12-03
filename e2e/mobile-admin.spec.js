@@ -69,6 +69,23 @@ test.describe('phone (360 px): admin', () => {
   })
 })
 
+test.describe('phone with the keyboard open', () => {
+  test.use({ ...SMALL_PHONE, viewport: { width: 360, height: 400 } })
+
+  test('a dialog shrinks to what is left and its buttons can still be reached', async ({ page }) => {
+    await mockApi(page)
+    await page.goto('/')
+    await page.getByRole('button', { name: 'Innstillinger' }).click()
+    const settings = page.getByRole('dialog', { name: 'Innstillinger' })
+    await expectFullScreen(settings)
+    const close = settings.getByText('Lukk', { exact: true })
+    await close.scrollIntoViewIfNeeded()
+    await expect(close).toBeInViewport()
+    await close.click()
+    await expect(settings).toHaveCount(0)
+  })
+})
+
 test.describe('tablet (768 px): admin', () => {
   test.use(TABLET)
 
