@@ -2116,7 +2116,7 @@ function listFilterMatch(entry, f, want) {
 function entryKey(entry) { return entry.url || entry.filnavn || '' }
 function entrySource(entry) {
   if (entry.url) return entry.url
-  if (entry.filnavn) return entry.filnavn.split(/[\\\/]/).pop()
+  if (entry.filnavn) return entry.filnavn.split(/[\\/]/).pop()
   return '—'
 }
 
@@ -2610,7 +2610,7 @@ function ReindexPanel({ server, indexName, onDone, onBusyChange, onRepaired, toI
         const res = await fetch(`${base}/admin/reindex/${savedJobId}?last=0`)
         if (cancelled) return
         if (res.status === 404) {
-          try { localStorage.removeItem(storageKey) } catch {}
+          try { localStorage.removeItem(storageKey) } catch { /* ignore */ }
           return
         }
         if (!res.ok) throw new Error(res.statusText)
@@ -6716,7 +6716,7 @@ export default function App() {
     try {
       const saved = window.localStorage.getItem(THEME_STORAGE_KEY)
       if (saved && THEMES[saved]) return saved
-    } catch {}
+    } catch { /* ignore */ }
     return DEFAULT_THEME
   })
 
@@ -6725,7 +6725,7 @@ export default function App() {
   applyTheme(themeName)
 
   useEffect(() => {
-    try { window.localStorage.setItem(THEME_STORAGE_KEY, themeName) } catch {}
+    try { window.localStorage.setItem(THEME_STORAGE_KEY, themeName) } catch { /* ignore */ }
   }, [themeName])
   const [view, setView]                 = useState('search')   // 'search' | 'admin'
   // Conversation log (left panel). Identity comes from App Service Easy Auth via
@@ -6951,7 +6951,7 @@ export default function App() {
   // stored choice while the bank's maler are still on their way.
   useEffect(() => {
     if (!availableQueryTypes) return
-    try { window.localStorage.setItem(QUERYTYPE_STORAGE_KEY, queryType) } catch {}
+    try { window.localStorage.setItem(QUERYTYPE_STORAGE_KEY, queryType) } catch { /* ignore */ }
   }, [availableQueryTypes, queryType])
   const [nPersonas, setNPersonas]       = useState(3)
   const [chunksPerDoc, setChunksPerDoc] = useState(8)
@@ -7038,7 +7038,7 @@ export default function App() {
         if (list.length && !selectedIndexRef.current) {
           // Restore the last-used index when it still exists, else default to first.
           let saved = ''
-          try { saved = window.localStorage.getItem(INDEX_STORAGE_KEY) || '' } catch {}
+          try { saved = window.localStorage.getItem(INDEX_STORAGE_KEY) || '' } catch { /* ignore */ }
           const initial = list.includes(saved) ? saved : list[0]
           selectedIndexRef.current = initial
           setSelectedIndex(initial)
@@ -7058,7 +7058,7 @@ export default function App() {
   // Remember the selected index across sessions (mirrors theme persistence).
   useEffect(() => {
     if (selectedIndex) {
-      try { window.localStorage.setItem(INDEX_STORAGE_KEY, selectedIndex) } catch {}
+      try { window.localStorage.setItem(INDEX_STORAGE_KEY, selectedIndex) } catch { /* ignore */ }
     }
   }, [selectedIndex])
 
@@ -7161,12 +7161,12 @@ export default function App() {
     cancelRef.current.cancelled = true
     const { controller, jobId } = cancelRef.current
     if (controller) {
-      try { controller.abort() } catch {}
+      try { controller.abort() } catch { /* ignore */ }
     }
     if (jobId) {
       try {
         await fetch(`${server.replace(/\/$/, '')}/aggregate/cancel/${jobId}`, { method: 'POST' })
-      } catch {}
+      } catch { /* ignore */ }
     }
     setStatus('Avbryter…')
   }
