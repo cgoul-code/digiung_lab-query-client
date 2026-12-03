@@ -1,0 +1,129 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  fetchBankLabels, fetchExampleQuestions, fetchIndexes, fetchIndexQueryTypes, fetchQueryTypes,
+} from '../api/catalog.js'
+import { readJson } from '../api/client.js'
+import { queryTypesForIndex, registerExampleQuestions, registerQueryTypes } from '../lib/registry.js'
+import { INDEX_STORAGE_KEY } from '../lib/storage.js'
+
+// What the server offers: the banks and their labels, the analysemaler and
+// which ones each bank offers, and the example questions — plus the selected
+// bank, restored from the last visit.
+export function useCatalog(server) {
+  const [indexes, setIndexes]           = useState([])
+  const indexesRef                      = useRef(indexes)
+  // eslint-disable-next-line react-hooks/refs -- mirror for callbacks, written during render as App always did
+  indexesRef.current = indexes
+  const [bankLabels, setBankLabels]     = useState({})
+  // { indexName: [keys] }, or null while /admin/index-query-types is out. The
+  // two are not interchangeable: {} says "no bank pins anything", which offers
+  // every mal, so an unanswered call must not be able to look like one.
+  const [indexQueryTypes, setIndexQueryTypes] = useState(null)
+  const [selectedIndex, setSelectedIndex] = useState('')
+  const selectedIndexRef                = useRef('')
+  // null until /query-types has answered - same reasoning as indexQueryTypes.
+  const [queryTypeDefs, setQueryTypeDefs] = useState(null)
+  // Two sources, two errors: one answering fine must not wipe the other's.
+  const [catalogErr, setCatalogErr] = useState('')       // /query-types
+  const [bankPinsErr, setBankPinsErr] = useState('')     // /admin/index-query-types
+  const queryTypesErr = catalogErr || bankPinsErr
+  // /indexes failed: without it there is no bank selector at all (audit M14).
+  const [indexesErr, setIndexesErr] = useState('')
+  // Bumped when the stored questions change, so the empty state re-renders.
+  const [, setExamplesVersion] = useState(0)
+
+  // Only the analysetyper the selected dokumentbank offers - null while we
+  // still lack the pieces to say. Both calls must be in: queryTypesForIndex
+  // filters the QUERY_TYPES catalogue by the bank's pinned keys, so running it
+  // on a half-loaded catalogue drops every mal the bank pinned that
+  // /query-types hasn't delivered yet, leaving 'Fri analyse' standing alone.
+  const availableQueryTypes = useMemo(
+    () => (indexQueryTypes && queryTypeDefs
+      ? queryTypesForIndex(selectedIndex, indexQueryTypes)
+      : null),
+    // queryTypeDefs isn't read here, but registerQueryTypes refills the module
+    // array QUERY_TYPES when it lands, and that has to recompute this.
+    [selectedIndex, indexQueryTypes, queryTypeDefs]
+  )
+
+  const refreshExamples = useCallback(() => {
+    const base = server.replace(/\/$/, '')
+    return fetchExampleQuestions(base)
+      .then(readJson)
+      .then(map => { registerExampleQuestions(map); setExamplesVersion(v => v + 1) })
+      .catch(() => {})
+  }, [server])
+
+  const refreshQueryTypes = useCallback(() => {
+    const base = server.replace(/\/$/, '')
+    return fetchQueryTypes(base)
+      .then(readJson)
+      .then(defs => { registerQueryTypes(defs); setQueryTypeDefs(defs); setCatalogErr('') })
+      // Say so rather than carrying on: swallowing this used to leave
+      // QUERY_TYPES holding only the innebygde maler for the whole session.
+      .catch(() => setCatalogErr('Kunne ikke laste analysemalene fra serveren.'))
+  }, [server])
+
+  // Per-index analysetype overrides ({ indexName: [keys] }); needed before we
+  // can decide which types a (newly created) index actually exposes.
+  const refreshIndexQueryTypes = useCallback(() => {
+    const base = server.replace(/\/$/, '')
+    return fetchIndexQueryTypes(base)
+      .then(readJson)
+      .then(map => {
+        const m = map && typeof map === 'object' ? map : {}
+        setIndexQueryTypes(m); setBankPinsErr('')
+        return m
+      })
+      // Deliberately not {} - that reads as "no bank pins anything" and would
+      // offer every mal as though nothing had ever been saved.
+      .catch(() => {
+        setBankPinsErr('Kunne ikke laste hvilke analysemaler banken tilbyr.')
+        return null
+      })
+  }, [server])
+
+  useEffect(() => {
+    const base = server.replace(/\/$/, '')
+    // The analysetype is no longer restored here: it needs the malkatalog as
+    // well, and these calls land in whatever order the network gives them.
+    // The effect above does it once both are in.
+    fetchIndexes(base)
+      .then(readJson)
+      .then(list => {
+        setIndexesErr('')
+        setIndexes(list)
+        if (list.length && !selectedIndexRef.current) {
+          // Restore the last-used index when it still exists, else default to first.
+          let saved = ''
+          try { saved = window.localStorage.getItem(INDEX_STORAGE_KEY) || '' } catch { /* ignore */ }
+          const initial = list.includes(saved) ? saved : list[0]
+          selectedIndexRef.current = initial
+          setSelectedIndex(initial)
+        }
+      })
+      .catch(e => setIndexesErr(`Kunne ikke laste dokumentbankene fra serveren. ${e.message}`))
+    refreshIndexQueryTypes()
+    refreshQueryTypes()
+    refreshExamples()
+    // Without labels every bank shows its key, so a failure here is cosmetic.
+    fetchBankLabels(base)
+      .then(readJson)
+      .then(map => setBankLabels(map && typeof map === 'object' ? map : {}))
+      .catch(() => {})
+  }, [server, refreshQueryTypes, refreshIndexQueryTypes, refreshExamples])
+
+  // Remember the selected index across sessions (mirrors theme persistence).
+  useEffect(() => {
+    if (selectedIndex) {
+      try { window.localStorage.setItem(INDEX_STORAGE_KEY, selectedIndex) } catch { /* ignore */ }
+    }
+  }, [selectedIndex])
+
+  return {
+    indexes, setIndexes, indexesRef, bankLabels, setBankLabels,
+    selectedIndex, setSelectedIndex, selectedIndexRef,
+    queryTypeDefs, queryTypesErr, indexesErr, availableQueryTypes,
+    refreshExamples, refreshQueryTypes, refreshIndexQueryTypes,
+  }
+}
