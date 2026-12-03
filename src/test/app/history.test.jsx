@@ -80,16 +80,49 @@ describe('samtalelogg', () => {
     expect(JSON.parse(window.localStorage.getItem('digiung_lab.history.ola@example.org'))[0].id).toBe('srv1')
   })
 
-  // Audit H7: reopening a skill samtale from another bank does not switch the
-  // bank, so the follow-up silently runs a full analysis on the current bank.
-  it.fails('desired (H7): reopening a skill conversation from another bank restores that bank', async () => {
+  // Audit H7: reopening a skill samtale from another bank did not switch the
+  // bank, so the follow-up silently ran a full analysis on the current bank.
+  const storeVelferdSkillSession = () => {
     const answer = { ...fx.skillAnswer({ question: 'Om NAV', skill: 'oppsummer', index_name: 'velferd' }), _type: 'skill', _id: 11, _loading: false }
     window.localStorage.setItem('digiung_lab.history', JSON.stringify([{
       id: 'cs1', ts: Date.now(), mode: 'skill', skill: 'oppsummer', index: 'velferd', question: 'Om NAV', turns: 1,
       result: { _type: 'skill_session', _id: 12, convId: 'cs1', index_name: 'velferd', skill: 'oppsummer', skill_label: 'Oppsummering', turns: [answer] },
     }]))
+  }
+
+  it('reopening a skill conversation from another bank restores that bank (H7)', async () => {
+    storeVelferdSkillSession()
     const { user, bankSelect } = await renderApp()
     await user.click(within(sidebar()).getByText('Om NAV'))
     await waitFor(() => expect(bankSelect).toHaveValue('velferd'), { timeout: 500 })
+  })
+
+  it('a follow-up in the reopened samtale goes to the skill on that bank (H7)', async () => {
+    const asked = []
+    let aggregateStarted = false
+    server.use(
+      http.get(api('/skills'), () => HttpResponse.json(fx.skillsByIndex.ungdata)),
+      http.post(api('/skill/query'), async ({ request }) => {
+        const body = await request.json()
+        asked.push(body)
+        return HttpResponse.json(fx.skillAnswer(body))
+      }),
+      http.post(api('/aggregate/stream'), () => { aggregateStarted = true; return HttpResponse.json({ job_id: 'x' }) }),
+    )
+    storeVelferdSkillSession()
+    const { user } = await renderApp()
+    await user.click(within(sidebar()).getByText('Om NAV'))
+    await user.type(screen.getByLabelText('Spørsmål til dokumentene'), 'Og mer?')
+    await user.click(await screen.findByRole('button', { name: 'Spør videre' }))
+    await waitFor(() => expect(asked).toHaveLength(1))
+    expect(asked[0]).toMatchObject({ index_name: 'velferd', skill: 'oppsummer', question: 'Og mer?' })
+    expect(aggregateStarted).toBe(false)
+  })
+
+  it('says so when the skill is not offered on that bank any more (H7)', async () => {
+    storeVelferdSkillSession()
+    const { user } = await renderApp()
+    await user.click(within(sidebar()).getByText('Om NAV'))
+    expect(await screen.findByText(/samtalen kan ikke fortsettes/)).toBeInTheDocument()
   })
 })

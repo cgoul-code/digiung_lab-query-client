@@ -6969,8 +6969,26 @@ export default function App() {
     setView('search')
     setResults(entry.result ? [entry.result] : [])
     setActiveConvId(entry.id)
+    // The entry belongs to its bank: continuing it (or re-running the question)
+    // on whatever bank happens to be selected would answer from other documents.
+    const entryIndex = entry.index || entry.result?.index_name || ''
+    const bankGone = !!entryIndex && !indexesRef.current.includes(entryIndex)
+    if (entryIndex && !bankGone && entryIndex !== selectedIndexRef.current) {
+      selectedIndexRef.current = entryIndex
+      setSelectedIndex(entryIndex)
+    }
     if (entry.queryType) setQueryType(entry.queryType)
     setActiveSkill(entry.skill || '')
+    if (bankGone && entry.result?._type === 'skill_session') {
+      // Nowhere to continue it: show it read-only and say why.
+      setSkillSessionId(null)
+      setActiveSkill('')
+      setQuestion('')
+      setStatusErr(true)
+      setStatus(`Dokumentbanken «${entryIndex}» finnes ikke lenger, så samtalen kan bare leses.`)
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+      return
+    }
     // A samtale picks up where it was left: the next question continues it.
     if (entry.result?._type === 'skill_session') {
       setSkillSessionId(entry.result._id)
@@ -7022,6 +7040,8 @@ export default function App() {
     setResults(prev => prev.filter((_, j) => j !== i))
   }, [])
   const [indexes, setIndexes]           = useState([])
+  const indexesRef                      = useRef(indexes)
+  indexesRef.current = indexes
   const [bankLabels, setBankLabels]     = useState({})
   // { indexName: [keys] }, or null while /admin/index-query-types is out. The
   // two are not interchangeable: {} says "no bank pins anything", which offers
@@ -7066,20 +7086,37 @@ export default function App() {
   // The skills the selected bank offers, and the one picked instead of an
   // analysemal ('' when an analysemal runs).
   const [bankSkills, setBankSkills] = useState([])
+  // Which bank bankSkills belongs to: right after a bank switch it still holds
+  // the previous bank's list, which must not decide anything about this one.
+  const [bankSkillsFor, setBankSkillsFor] = useState(null)
   const [activeSkill, setActiveSkill] = useState('')
   const refreshBankSkills = useCallback(async () => {
-    if (!selectedIndex) { setBankSkills([]); return }
+    const index = selectedIndex
+    if (!index) { setBankSkills([]); setBankSkillsFor(index); return }
+    let list = []
     try {
-      const res = await fetch(`${server.replace(/\/$/, '')}/skills?index_name=${encodeURIComponent(selectedIndex)}`)
-      setBankSkills(res.ok ? await res.json() : [])
-    } catch { setBankSkills([]) }
+      const res = await fetch(`${server.replace(/\/$/, '')}/skills?index_name=${encodeURIComponent(index)}`)
+      list = res.ok ? await res.json() : []
+    } catch { list = [] }
+    if (selectedIndexRef.current !== index) return   // a newer bank's list is on its way
+    setBankSkills(list)
+    setBankSkillsFor(index)
   }, [server, selectedIndex])
   useEffect(() => { refreshBankSkills() }, [refreshBankSkills])
   // A skill switched off for this bank — or a bank without it — falls back to
-  // the analysemaler.
+  // the analysemaler. An open samtale with it cannot be continued; say so
+  // rather than let the next question quietly start an analysis.
   useEffect(() => {
-    if (activeSkill && !bankSkills.some(s => s.key === activeSkill)) setActiveSkill('')
-  }, [bankSkills, activeSkill])
+    if (bankSkillsFor !== selectedIndex) return
+    if (activeSkill && !bankSkills.some(s => s.key === activeSkill)) {
+      setActiveSkill('')
+      if (skillSessionId != null) {
+        setSkillSessionId(null)
+        setStatusErr(true)
+        setStatus(`Skillen «${activeSkill}» er ikke slått på for denne dokumentbanken, så samtalen kan ikke fortsettes. Et nytt spørsmål starter en analyse.`)
+      }
+    }
+  }, [bankSkills, bankSkillsFor, selectedIndex, activeSkill, skillSessionId])
 
   // Restore the last-used analysetype the first time we know what the bank
   // offers, then keep the selection inside that list.
