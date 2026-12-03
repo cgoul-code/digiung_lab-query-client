@@ -6,27 +6,28 @@ import {
 import { ApiError, readJson } from '../../api/client.js'
 import { useBankName } from '../../app/contexts.js'
 import { BubbleIcon } from '../../components/icons.jsx'
-import { InfoButton } from '../../components/InfoButton.jsx'
-import { ListLoading } from '../../components/ListLoading.jsx'
 import { LoadingDots } from '../../components/LoadingDots.jsx'
 import { Modal } from '../../components/Modal.jsx'
 import { StepSection } from '../../components/StepSection.jsx'
-import { ADD_DOC_HELP } from '../../content/copy.js'
-import { LIST_FILTERS, NO_LIST_FILTER, SOURCE_KINDS } from '../../content/fields.js'
-import { downloadEntriesCsv } from '../../lib/csv.js'
+import { LIST_FILTERS, NO_LIST_FILTER } from '../../content/fields.js'
 import { bankKeyFromLabel, entryKey } from '../../lib/keys.js'
-import { BLANK_VALUE, listFilterMatch } from '../../lib/listFilter.js'
+import { listFilterMatch } from '../../lib/listFilter.js'
 import { defaultQueryTypeKeys, QUERY_TYPES } from '../../lib/registry.js'
 import { btn, lockedWhile } from '../../theme/styles.js'
 import { C, card } from '../../theme/theme.js'
+import { AddDocumentButtons } from './AddDocumentButtons.jsx'
 import { AddEntryForm } from './AddEntryForm.jsx'
 import { AddExistingReports } from './AddExistingReports.jsx'
-import { AdminEntryRow } from './AdminEntryRow.jsx'
+import { AdminViewHeader } from './AdminViewHeader.jsx'
+import { BankToolbar } from './BankToolbar.jsx'
+import { CreateBankForm } from './CreateBankForm.jsx'
+import { DeleteBankModal } from './DeleteBankModal.jsx'
+import { EntryListFooter } from './EntryListFooter.jsx'
+import { EntryTable } from './EntryTable.jsx'
 import { ExampleQuestions } from './ExampleQuestions.jsx'
-import { LIST_COLUMNS } from './listLayout.js'
-import { QueryTypePicker } from './QueryTypePicker.jsx'
 import { ReindexPanel } from './ReindexPanel.jsx'
-import { ReportPicker } from './ReportPicker.jsx'
+import { RenameBankModal } from './RenameBankModal.jsx'
+import { RestoringOverlay } from './RestoringOverlay.jsx'
 
 // How long the URL download after creating a bank is followed, and how many
 // failed polls in a row end it.
@@ -562,117 +563,41 @@ export function AdminView({ server, indexName, indexes, onSelectIndex, onBackToS
 
   return (
     <div>
-      {restoring && (
-        <div style={{
-          position: 'fixed', inset: 0, zIndex: 500,
-          background: 'rgba(15,23,42,0.45)',
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-        }}>
-          <div style={{ ...card, padding: '1.25rem 1.5rem', width: 'min(380px, 86vw)', textAlign: 'center' }}>
-            <div style={{ fontSize: 14, fontWeight: 600, color: C.text, marginBottom: 8 }}>
-              Tilbakestiller listen<LoadingDots />
-            </div>
-            <div style={{ fontSize: 12.5, color: C.textMute }}>
-              {restoring.done} av {restoring.total} endringer angret
-            </div>
-          </div>
-        </div>
-      )}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16, flexWrap: 'wrap', gap: 10 }}>
-        <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <div style={{ fontSize: 20, fontWeight: 600, color: C.text }}>Administrer dokumentbank</div>
-            <InfoButton
-              title="Legge til et dokument"
-              paragraphs={ADD_DOC_HELP.intro}
-              steps={ADD_DOC_HELP.steps}
-              footnote={ADD_DOC_HELP.footnote}
-            />
-          </div>
-        </div>
-        <button onClick={onBackToSearch} title="Lukk" aria-label="Lukk" disabled={!!runningJob} style={{
-          border: `1px solid ${C.border}`, background: C.bg, color: C.textMute,
-          borderRadius: 8, width: 28, height: 28, fontSize: 17, lineHeight: 1,
-          flexShrink: 0, cursor: runningJob ? 'not-allowed' : 'pointer',
-          opacity: runningJob ? 0.4 : 1,
-        }}>×</button>
-      </div>
+      <RestoringOverlay restoring={restoring} />
+      <AdminViewHeader onBackToSearch={onBackToSearch} runningJob={runningJob} />
 
       {/* Hidden while the new-bank form is up: picking a different bank there
           has no bearing on the one being created. */}
-      {!creatingIndex && (
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 16, ...lockedWhile(!!runningJob) }} inert={!!runningJob || undefined} aria-disabled={!!runningJob || undefined}>
-        <label htmlFor="admin-index" style={{ fontSize: 13, color: C.textMute }}>Dokumentbank:</label>
-        <select
-          id="admin-index"
-          value={indexName || ''}
-          onChange={e => selectIndex(e.target.value)}
-          disabled={!indexes?.length}
-          style={{
-            padding: '6px 10px', fontSize: 13, fontFamily: 'inherit', fontWeight: 600,
-            border: `1px solid ${C.border}`, borderRadius: 8,
-            background: C.surface, color: C.text, cursor: 'pointer', maxWidth: 320,
-          }}>
-          {!indexName && <option value="">—</option>}
-          {(indexes || []).map(n => <option key={n} value={n}>{bankName(n)}</option>)}
-        </select>
-        <span style={{ fontSize: 13, color: C.textFaint }}>
-          {entries == null ? '' : `${entries.length} oppføringer`}
-        </span>
-        <button
-          onClick={() => { setRenameOpen(true); setRenameValue(bankName(indexName)); setRenameErr('') }}
-          disabled={!indexName}
-          title={indexName ? 'Endre navnet dokumentbanken vises med' : 'Ingen dokumentbank valgt'}
-          style={{ ...btn.ghost, ...(indexName ? {} : { opacity: 0.5, cursor: 'not-allowed' }) }}>
-          Gi nytt navn
-        </button>
-        <button onClick={() => { setCreatingIndex(true); setCreateErr(''); setNewIndexName('') }} style={btn.ghost}>+ Ny dokumentbank</button>
-        <button
-          onClick={() => { setDeleteOpen(true); setDeleteName(''); setDeleteErr('') }}
-          disabled={!indexName}
-          title={indexName ? `Slett «${bankName(indexName)}» permanent` : 'Ingen dokumentbank valgt'}
-          style={{ ...btn.danger, ...(indexName ? {} : { opacity: 0.5, cursor: 'not-allowed' }) }}>
-          Slett dokumentbank
-        </button>
-      </div>
-      )}
+      <BankToolbar
+        creatingIndex={creatingIndex}
+        runningJob={runningJob}
+        indexName={indexName}
+        selectIndex={selectIndex}
+        indexes={indexes}
+        bankName={bankName}
+        entries={entries}
+        setRenameOpen={setRenameOpen}
+        setRenameValue={setRenameValue}
+        setRenameErr={setRenameErr}
+        setCreatingIndex={setCreatingIndex}
+        setCreateErr={setCreateErr}
+        setNewIndexName={setNewIndexName}
+        setDeleteOpen={setDeleteOpen}
+        setDeleteName={setDeleteName}
+        setDeleteErr={setDeleteErr}
+      />
 
-      <Modal
-        open={renameOpen}
-        onClose={() => { if (!renameBusy) setRenameOpen(false) }}
-        title="Gi nytt navn"
-        subtitle={bankName(indexName)}
-        width={460}>
-        <form onSubmit={renameBank}>
-          <label htmlFor="rename-bank" style={{ display: 'block', fontSize: 13, color: C.textMute, marginBottom: 6 }}>
-            Navnet dokumentbanken vises med:
-          </label>
-          <input
-            id="rename-bank"
-            autoFocus
-            value={renameValue}
-            onChange={e => setRenameValue(e.target.value)}
-            disabled={renameBusy}
-            maxLength={80}
-            style={{
-              width: '100%', boxSizing: 'border-box', padding: '9px 12px', borderRadius: 8,
-              border: `1.5px solid ${C.borderHi}`, background: C.surface, color: C.text,
-              fontSize: 14, fontFamily: 'inherit', outline: 'none',
-            }}
-          />
-          <div style={{ fontSize: 11.5, color: C.textFaint, marginTop: 6, lineHeight: 1.5 }}>
-            Den tekniske nøkkelen <code>{indexName}</code> beholdes, så dokumenter, filer og tidligere
-            analyser henger fortsatt sammen. Tomt felt gir banken nøkkelen som navn igjen.
-          </div>
-          {renameErr && <div style={{ fontSize: 12, color: C.danger, marginTop: 10 }}>{renameErr}</div>}
-          <div style={{ display: 'flex', gap: 8, marginTop: 18 }}>
-            <button type="submit" disabled={renameBusy} style={btn.primary}>
-              {renameBusy ? <>Lagrer<LoadingDots /></> : 'Lagre'}
-            </button>
-            <button type="button" onClick={() => setRenameOpen(false)} disabled={renameBusy} style={btn.ghost}>Avbryt</button>
-          </div>
-        </form>
-      </Modal>
+      <RenameBankModal
+        renameOpen={renameOpen}
+        renameBusy={renameBusy}
+        setRenameOpen={setRenameOpen}
+        bankName={bankName}
+        indexName={indexName}
+        renameBank={renameBank}
+        renameValue={renameValue}
+        setRenameValue={setRenameValue}
+        renameErr={renameErr}
+      />
 
       <Modal
         open={seedOpen}
@@ -691,117 +616,37 @@ export function AdminView({ server, indexName, indexes, onSelectIndex, onBackToS
         )}
       </Modal>
 
-      <Modal
-        open={deleteOpen}
-        onClose={() => { if (!deleteBusy) setDeleteOpen(false) }}
-        title="Slett dokumentbank"
-        subtitle={bankName(indexName)}
-        width={520}>
-        <div style={{
-          padding: '10px 12px', borderRadius: 8, marginBottom: 14,
-          background: C.dangerBg, border: `1px solid ${C.danger}`,
-          fontSize: 13, color: C.text, lineHeight: 1.6,
-        }}>
-          <strong>Dette kan ikke angres.</strong> Alt som hører til «{bankName(indexName)}» slettes permanent:
-          <ul style={{ margin: '8px 0 0', paddingLeft: 20 }}>
-            <li>{entries == null ? 'alle' : entries.length} oppføringer i dokumentlisten</li>
-            <li>opplastede filer på serveren som ingen annen dokumentbank bruker</li>
-            <li>den bygde dokumentbanken (vektorindeksen) og kopiene i skylagringen</li>
-          </ul>
-        </div>
+      <DeleteBankModal
+        deleteOpen={deleteOpen}
+        deleteBusy={deleteBusy}
+        setDeleteOpen={setDeleteOpen}
+        bankName={bankName}
+        indexName={indexName}
+        entries={entries}
+        deleteName={deleteName}
+        setDeleteName={setDeleteName}
+        deleteErr={deleteErr}
+        deleteBank={deleteBank}
+      />
 
-        <label htmlFor="delete-confirm" style={{ display: 'block', fontSize: 13, color: C.textMute, marginBottom: 6 }}>
-          Skriv <strong style={{ color: C.text }}>{indexName}</strong> for å bekrefte:
-        </label>
-        <input
-          id="delete-confirm"
-          autoFocus
-          value={deleteName}
-          onChange={e => setDeleteName(e.target.value)}
-          disabled={deleteBusy}
-          spellCheck={false}
-          style={{
-            width: '100%', boxSizing: 'border-box', padding: '9px 12px', borderRadius: 8,
-            border: `1.5px solid ${C.borderHi}`, background: C.surface, color: C.text,
-            fontSize: 14, fontFamily: 'monospace', outline: 'none',
-          }}
-        />
-
-        {deleteErr && <div style={{ fontSize: 12, color: C.danger, marginTop: 10 }}>{deleteErr}</div>}
-
-        <div style={{ display: 'flex', gap: 8, marginTop: 18 }}>
-          <button
-            onClick={deleteBank}
-            disabled={deleteBusy || deleteName !== indexName}
-            style={{
-              ...btn.danger,
-              ...(deleteBusy || deleteName !== indexName
-                ? { opacity: 0.5, cursor: 'not-allowed' }
-                : { background: C.danger, color: '#fff', borderColor: C.danger }),
-            }}>
-            {deleteBusy ? <>Sletter<LoadingDots /></> : 'Slett permanent'}
-          </button>
-          <button onClick={() => setDeleteOpen(false)} disabled={deleteBusy} style={btn.ghost}>Avbryt</button>
-        </div>
-      </Modal>
-
-      {creatingIndex && (
-        <form onSubmit={submitNewIndex} style={{ ...card, padding: '1rem 1.25rem', marginBottom: 16 }}>
-          <div style={{ fontSize: 14, fontWeight: 600, color: C.text, marginBottom: 8 }}>Ny dokumentbank</div>
-          <div style={{ fontSize: 12, color: C.textMute, marginBottom: 10 }}>
-            Gi dokumentbanken et navn, velg hvilke analyser den skal tilby, og eventuelt
-            rapporter den skal inneholde fra eksisterende rapporter. Bygg den med «Oppdater dokumentbanken» etterpå.
-          </div>
-          <input
-            autoFocus
-            value={newIndexName}
-            onChange={(e) => setNewIndexName(e.target.value)}
-            placeholder="f.eks. Helsenorge-artikler"
-            disabled={createBusy}
-            style={{
-              width: '100%', padding: '8px 10px', fontSize: 13, fontFamily: 'inherit',
-              border: `1px solid ${C.border}`, borderRadius: 6, background: C.surface, color: C.text,
-              marginBottom: 12,
-            }}
-          />
-
-          {/* Pick which analysetyper this index should expose */}
-          <QueryTypePicker
-            selected={selectedQTs}
-            onToggle={(key) => setSelectedQTs(prev => {
-              const next = new Set(prev)
-              if (next.has(key)) next.delete(key); else next.add(key)
-              return next
-            })}
-          />
-
-          {/* Pick existing reports to seed the index with */}
-          <ReportPicker
-            reports={allReports}
-            selected={selectedKeys}
-            search={reportSearch}
-            onSearch={setReportSearch}
-            onToggle={(key) => setSelectedKeys(prev => {
-              const next = new Set(prev)
-              if (next.has(key)) next.delete(key); else next.add(key)
-              return next
-            })}
-            onSelectAll={(keys) => setSelectedKeys(new Set(keys))}
-            onClear={() => setSelectedKeys(new Set())}
-          />
-
-          {createErr && <div style={{ fontSize: 12, color: C.danger, margin: '8px 0' }}>{createErr}</div>}
-          {materializeStatus && <div style={{ fontSize: 12, color: C.textMute, margin: '8px 0' }}>{materializeStatus}</div>}
-          <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
-            <button type="submit" disabled={createBusy} style={btn.primary}>
-              {createBusy ? (materializeStatus ? 'Laster ned kilder…' : 'Oppretter…') : (selectedKeys.size ? `Opprett med ${selectedKeys.size} rapport(er)` : 'Opprett')}
-            </button>
-            <button type="button" onClick={() => { setCreatingIndex(false); setMaterializeStatus('') }} disabled={createBusy} style={btn.ghost}>
-              {(!createBusy && (materializeStatus || createErr)) ? 'Lukk' : 'Avbryt'}
-            </button>
-          </div>
-        </form>
-      )}
+      <CreateBankForm
+        creatingIndex={creatingIndex}
+        submitNewIndex={submitNewIndex}
+        newIndexName={newIndexName}
+        setNewIndexName={setNewIndexName}
+        createBusy={createBusy}
+        selectedQTs={selectedQTs}
+        setSelectedQTs={setSelectedQTs}
+        allReports={allReports}
+        selectedKeys={selectedKeys}
+        reportSearch={reportSearch}
+        setReportSearch={setReportSearch}
+        setSelectedKeys={setSelectedKeys}
+        createErr={createErr}
+        materializeStatus={materializeStatus}
+        setCreatingIndex={setCreatingIndex}
+        setMaterializeStatus={setMaterializeStatus}
+      />
 
       {/* Original-index editing — hidden while the new-index dialog is open so
           "Ny dokumentbank" shows only its own form. */}
@@ -813,43 +658,16 @@ export function AdminView({ server, indexName, indexes, onSelectIndex, onBackToS
             title="Registrer dokumentene"
             description="Legg til, rediger og slett oppføringer i listen. Her lagres dokumentet og metadataene om det — innholdet blir ikke søkbart før steg 2 er kjørt."
             action={
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, position: 'relative' }}>
-                <input
-                  ref={addFilesRef}
-                  type="file"
-                  multiple
-                  accept=".pdf,.docx,.pptx,.ppt"
-                  style={{ display: 'none' }}
-                  onChange={e => {
-                    const picked = Array.from(e.target.files || [])
-                    e.target.value = ''
-                    setPicking(false)
-                    if (picked.length) {
-                      setPendingFiles(picked)
-                      setPickSeq(n => n + 1)
-                      setAdding(true)
-                    }
-                  }}
-                  onCancel={() => setPicking(false)}
-                />
-                <button
-                  onClick={() => { setPicking(true); addFilesRef.current?.click() }}
-                  disabled={picking || !indexName}
-                  style={{
-                    ...btn.primary,
-                    ...(picking ? { opacity: 0.7, cursor: 'wait' } : {}),
-                    ...(!indexName ? { opacity: 0.5, cursor: 'not-allowed' } : {}),
-                  }}>
-                  {picking ? <>Åpner filvelger<LoadingDots /></> : '+ Legg til dokument(er)'}
-                </button>
-                <button
-                  onClick={() => setSeedOpen(true)}
-                  disabled={!indexName}
-                  title="Hent inn dokumenter som allerede finnes i andre dokumentbanker"
-                  style={{ ...btn.ghost, ...(indexName ? {} : { opacity: 0.5, cursor: 'not-allowed' }) }}>
-                  + Fra andre dokumentbanker
-                </button>
-              </div>
+              <AddDocumentButtons
+                addFilesRef={addFilesRef}
+                setPicking={setPicking}
+                setPendingFiles={setPendingFiles}
+                setPickSeq={setPickSeq}
+                setAdding={setAdding}
+                picking={picking}
+                indexName={indexName}
+                setSeedOpen={setSeedOpen}
+              />
             }>
             {adding && (
               <AddEntryForm key={pickSeq} server={server} indexName={indexName} entries={entries}
@@ -874,124 +692,32 @@ export function AdminView({ server, indexName, indexes, onSelectIndex, onBackToS
               </div>
             )}
 
-            <div style={{ ...card, padding: 0, overflow: 'hidden' }}>
-              <div style={{ padding: '10px 14px', background: C.bg, borderBottom: `1px solid ${C.border}`,
-                display: 'grid', gridTemplateColumns: LIST_COLUMNS, gap: 12, fontSize: 12, color: C.textMute, fontWeight: 500 }}>
-                {LIST_FILTERS.map(f => {
-                  const on = !!listFilter[f.key]
-                  const set = e => setListFilter(prev => ({ ...prev, [f.key]: e.target.value }))
-                  // The heading is uppercase with letter-spacing; the control
-                  // inside it opts out, or the values become hard to read.
-                  const control = {
-                    width: '100%', marginTop: 5, padding: '3px 4px', boxSizing: 'border-box',
-                    fontSize: 11.5, fontFamily: 'inherit', fontWeight: 500,
-                    textTransform: 'none', letterSpacing: 0,
-                    border: `1px solid ${on ? C.accent : C.border}`,
-                    borderRadius: 6, background: C.surface,
-                    color: on ? C.accent : C.text,
-                  }
-                  return (
-                    <div key={f.key}>
-                      <div>{f.label}</div>
-                      {f.kind === 'text' ? (
-                        <input
-                          type="search"
-                          value={listFilter[f.key]}
-                          onChange={set}
-                          disabled={!entries?.length}
-                          placeholder="Søk…"
-                          aria-label={`Søk i ${f.label.toLowerCase()}`}
-                          title={`Vis bare dokumenter med dette i ${f.label.toLowerCase()}`}
-                          style={control}
-                        />
-                      ) : (
-                        <select
-                          value={listFilter[f.key]}
-                          onChange={set}
-                          disabled={!entries?.length}
-                          aria-label={`Filtrer på ${f.label.toLowerCase()}`}
-                          title={`Filtrer listen på ${f.label.toLowerCase()}`}
-                          style={{ ...control, cursor: entries?.length ? 'pointer' : 'not-allowed' }}>
-                          <option value="">Alle</option>
-                          {f.kind === 'source'
-                            ? SOURCE_KINDS.map(k => <option key={k.value} value={k.value}>{k.label}</option>)
-                            : filterValues[f.key].values.map(v => <option key={v} value={v}>{v}</option>)}
-                          {f.kind === 'value' && filterValues[f.key].blanks && (
-                            <option value={BLANK_VALUE}>(ikke satt)</option>
-                          )}
-                        </select>
-                      )}
-                    </div>
-                  )
-                })}
-                <div style={{ textAlign: 'right' }}>Handling</div>
-              </div>
-              {listLoading && entries != null && (
-                <div style={{
-                  padding: '8px 14px', borderBottom: `1px solid ${C.border}`,
-                  background: C.accentBg, fontSize: 12.5, color: C.accent, fontWeight: 500,
-                  display: 'flex', alignItems: 'center',
-                }}>
-                  Oppdaterer listen<LoadingDots />
-                </div>
-              )}
-              {entries == null ? (
-                <ListLoading />
-              ) : entries.length === 0 ? (
-                <div style={{ padding: '1.5rem', textAlign: 'center', fontSize: 13, color: C.textFaint }}>Ingen oppføringer ennå.</div>
-              ) : shownEntries.length === 0 ? (
-                <div style={{ padding: '1.5rem', textAlign: 'center', fontSize: 13, color: C.textFaint }}>
-                  Ingen dokumenter passer filteret.{' '}
-                  <button onClick={() => setListFilter(NO_LIST_FILTER)} style={{
-                    background: 'none', border: 'none', padding: 0, cursor: 'pointer',
-                    color: C.accent, fontSize: 13, fontFamily: 'inherit', textDecoration: 'underline',
-                  }}>Nullstill filteret</button>
-                </div>
-              ) : (
-                <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-                  <tbody>
-                    {shownEntries.map((entry, i) => (
-                      <AdminEntryRow key={entryKey(entry) || i}
-                        entry={entry} server={server} indexName={indexName}
-                        onSaved={handleSaved} onDeleted={handleDeleted} onChanged={load}
-                        editingKey={editingKey} setEditingKey={setEditingKey}
-                        categories={categories}
-                        unbuilt={unbuiltKeys.has(entryKey(entry))} />
-                    ))}
-                  </tbody>
-                </table>
-              )}
-            </div>
+            <EntryTable
+              listFilter={listFilter}
+              setListFilter={setListFilter}
+              entries={entries}
+              filterValues={filterValues}
+              listLoading={listLoading}
+              shownEntries={shownEntries}
+              server={server}
+              indexName={indexName}
+              handleSaved={handleSaved}
+              handleDeleted={handleDeleted}
+              load={load}
+              editingKey={editingKey}
+              setEditingKey={setEditingKey}
+              categories={categories}
+              unbuiltKeys={unbuiltKeys}
+            />
 
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginTop: 10, flexWrap: 'wrap' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                <span style={{ fontSize: 12.5, color: C.textMute }}>
-                  {filterActive
-                    ? `Viser ${shownEntries.length} av ${entries?.length ?? 0} dokumenter`
-                    : `${shownEntries.length} ${shownEntries.length === 1 ? 'dokument' : 'dokumenter'}`}
-                  {shownPages.sum > 0 && (
-                    ` · anslagsvis ${shownPages.sum.toLocaleString('nb-NO')} sider`
-                  )}
-                  {shownPages.unknown > 0 && shownEntries.length > 0 && (
-                    shownPages.sum > 0
-                      ? ` (uten sidetall: ${shownPages.unknown})`
-                      : ' · sidetall kommer når dokumentbanken er bygget'
-                  )}
-                </span>
-                {filterActive && (
-                  <button onClick={() => setListFilter(NO_LIST_FILTER)} style={btn.ghost}>Nullstill filter</button>
-                )}
-              </div>
-              <button
-                onClick={() => downloadEntriesCsv(shownEntries, indexName)}
-                disabled={shownEntries.length === 0}
-                title={filterActive
-                  ? `Last ned de ${shownEntries.length} dokumentene filteret viser, som CSV`
-                  : 'Last ned listen som CSV — klar for import som Teams-/Microsoft-liste'}
-                style={{ ...btn.ghost, ...(shownEntries.length ? {} : { opacity: 0.5, cursor: 'not-allowed' }) }}>
-                ⭳ Eksporter {filterActive ? 'utvalget' : 'listen'} til CSV
-              </button>
-            </div>
+            <EntryListFooter
+              filterActive={filterActive}
+              shownEntries={shownEntries}
+              entries={entries}
+              shownPages={shownPages}
+              setListFilter={setListFilter}
+              indexName={indexName}
+            />
           </StepSection>
 
           <StepSection
