@@ -29,8 +29,10 @@ describe('samtalelogg', () => {
     expect(within(aside).getByText('Hva sier rapportene om skjermtid?')).toBeInTheDocument()
     expect(within(aside).getByText('5 min siden')).toBeInTheDocument()
     expect(within(aside).getByText('3 t siden')).toBeInTheDocument()
-    // The row shows the bank key, not its label (audit: usability).
-    expect(within(aside).getAllByText('ungdata')).toHaveLength(2)
+    // The row shows the bank's display name and what ran (phase D, D1).
+    expect(within(aside).queryByText('ungdata')).not.toBeInTheDocument()
+    expect(within(aside).getAllByText('Ungdata-rapporter')).toHaveLength(2)
+    expect(within(aside).getAllByText('Fri analyse')).toHaveLength(2)
 
     await user.click(within(aside).getByText('Hvordan har ensomhet utviklet seg?'))
     expect(await screen.findByText('Aggregert analyse')).toBeInTheDocument()
@@ -165,5 +167,24 @@ describe('samtalelogg', () => {
     await new Promise(r => setTimeout(r, 200))
     expect(screen.queryByText(/samtalen kan ikke fortsettes/)).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Spør videre' })).toBeInTheDocument()
+  })
+
+  it('tells a skill samtale from analyses with the same question (D1)', async () => {
+    const analysis = fx.historyEntry({ id: 'a1', question: 'Hvem strever?' })
+    const personas = fx.historyEntry({ id: 'a2', question: 'Hvem strever?' })
+    personas.queryType = 'personas'
+    personas.result.query_type = 'personas'
+    const skill = {
+      id: 's1', ts: Date.now(), mode: 'skill', skill: 'oppsummer', index: 'velferd', question: 'Hvem strever?',
+      result: { ...fx.skillAnswer({ question: 'Hvem strever?', skill: 'oppsummer', index_name: 'velferd' }), _type: 'skill', _id: 9 },
+    }
+    window.localStorage.setItem('digiung_lab.history', JSON.stringify([analysis, personas, skill]))
+    await renderApp()
+    const rows = within(sidebar()).getAllByRole('button', { name: /^Hvem strever\?/ })
+    expect(rows.map(r => r.textContent)).toEqual([
+      expect.stringContaining('Ungdata-rapporterFri analyse'),
+      expect.stringContaining('Ungdata-rapporterPersonas'),
+      expect.stringContaining('Velferd og NAVOppsummering'),
+    ])
   })
 })

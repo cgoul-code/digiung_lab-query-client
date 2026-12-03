@@ -8,6 +8,7 @@ import { readJson } from '../../api/client.js'
 import { useBankName } from '../../app/contexts.js'
 import { AutoTextarea } from '../../components/AutoTextarea.jsx'
 import { LoadingDots } from '../../components/LoadingDots.jsx'
+import { builtinQueryType } from '../../lib/registry.js'
 import { btn, inp } from '../../theme/styles.js'
 import { C, card, metaLabel } from '../../theme/theme.js'
 import { InstructionsEditorModal } from './InstructionsEditorModal.jsx'
@@ -69,6 +70,8 @@ export function AnalysisAdmin({ server, indexes, currentIndex, onBackToSearch, o
       const data = await readJson(res)
       setTypes((data.query_types || []).map(r => ({
         ...r,
+        label: r.label || builtinQueryType(r.key)?.label || '',
+        description: r.description || builtinQueryType(r.key)?.description || '',
         editable: r.editable ?? (!!r.custom && !r.builtin),
       })))
     } catch (e) { setErr(e.message); setTypes([]) }

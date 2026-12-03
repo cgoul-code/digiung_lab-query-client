@@ -57,7 +57,8 @@ export function TemplateList({ composing, indexes, bank, selectBank, types, bank
                     type="checkbox"
                     checked={!!bankPick?.has(r.key)}
                     disabled={!bankPick}
-                    title={bankPick ? `Tilbys av ${bank}` : 'Velg en dokumentbank først'}
+                    aria-label={`${r.label || r.key} tilbys av banken`}
+                    title={bankPick ? `Tilbys av ${bankName(bank)}` : 'Velg en dokumentbank først'}
                     onChange={() => setBankPick(prev => {
                       const next = new Set(prev)
                       if (next.has(r.key)) next.delete(r.key); else next.add(r.key)
@@ -67,10 +68,11 @@ export function TemplateList({ composing, indexes, bank, selectBank, types, bank
                   />
                   <div style={{ flex: 1, minWidth: 220 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 2 }}>
-                      <span style={{ fontSize: 14, fontWeight: 600, color: C.text }}>{r.label || r.key}</span>
+                      {/* The display name, as on the analysis screen; the key
+                          the server uses is in the tooltip. */}
+                      <span title={`Nøkkel: ${r.key}`} style={{ fontSize: 14, fontWeight: 600, color: C.text }}>{r.label || r.key}</span>
                       <Tag tone={r.editable ? 'success' : 'neutral'}>{r.editable ? 'EGEN' : 'INNEBYGD'}</Tag>
                       {r.structured && <Tag tone="accent">STRUKTURERT</Tag>}
-                      <span style={{ fontSize: 11, color: C.textFaint, fontFamily: 'monospace' }}>{r.key}</span>
                     </div>
                     {r.description && (
                       <div style={{ fontSize: 12.5, color: C.textMute, lineHeight: 1.5 }}>{r.description}</div>

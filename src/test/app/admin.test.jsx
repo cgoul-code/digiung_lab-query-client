@@ -55,10 +55,16 @@ describe('settings and admin', () => {
   it('"Administrer analysemaler" lists the templates from /admin/query-types', async () => {
     const { user } = await renderApp()
     await openSettingsRow(user, 'Administrer analysemaler')
-    // Rows show label (or key), an EGEN/INNEBYGD tag and the key in monospace.
-    expect(await screen.findByText('tema_analyse')).toBeInTheDocument()
-    // Built-ins have no server label, so the key shows as the name too.
-    expect(screen.getAllByText('strategisk_risiko')).toHaveLength(2)
+    // Rows show the display name and an EGEN/INNEBYGD tag; the key is only
+    // in the tooltip (phase D, F5).
+    const custom = await screen.findByTitle('Nøkkel: tema_analyse')
+    expect(custom).toHaveTextContent('Temaanalyse')
+    // Built-ins have no server label; the client's own name stands in.
+    expect(screen.getByTitle('Nøkkel: strategisk_risiko')).toHaveTextContent('Strategisk risiko')
+    expect(screen.getByTitle('Nøkkel: free')).toHaveTextContent('Fri analyse')
+    expect(screen.getByTitle('Nøkkel: free').closest('div').nextSibling).toHaveTextContent('Åpent spørsmål på tvers av alle dokumenter')
+    expect(screen.queryByText('strategisk_risiko')).not.toBeInTheDocument()
+    expect(screen.queryByText('problems')).not.toBeInTheDocument()
     expect(screen.getAllByText('EGEN')).toHaveLength(1)
     expect(screen.getAllByText('INNEBYGD')).toHaveLength(6)
     expect(screen.getByRole('button', { name: 'Slett' })).toBeInTheDocument()

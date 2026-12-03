@@ -30,6 +30,20 @@ export function registerQueryTypes(defs) {
   Object.assign(QUERY_TYPE_DEFS, defs || {})
 }
 
+// What a person reads for an analysetype: its display name, or the key when
+// nothing better is known (a template that has since been deleted).
+export function queryTypeLabel(key) {
+  return QUERY_TYPES.find(q => q.key === key)?.label
+    || BUILTIN_QUERY_TYPES.find(q => q.key === key)?.label
+    || key || ''
+}
+
+// The client's own name and description for a built-in template; the server
+// sends those without either.
+export function builtinQueryType(key) {
+  return BUILTIN_QUERY_TYPES.find(q => q.key === key) || null
+}
+
 // The declared shape of an analysetype's answer. An unstructured type — and one
 // whose definition hasn't loaded yet — has none, and the plain finding list is
 // what gets drawn.

@@ -1,6 +1,7 @@
+import { useBankName } from '../../app/contexts.js'
 import { ChevronLeftIcon, ChevronRightIcon, ThreadIcon, UserIcon } from '../../components/icons.jsx'
 import { relTime } from '../../lib/format.js'
-import { conversationTitle } from '../../lib/history.js'
+import { conversationKind, conversationTitle } from '../../lib/history.js'
 import { lockedWhile } from '../../theme/styles.js'
 import { C } from '../../theme/theme.js'
 
@@ -9,6 +10,7 @@ const SIDEBAR_TOP = 61  // height of the sticky top bar
 // `locked` while a run is active: opening an entry then would replace the
 // run's placeholder card and orphan its result (audit H8).
 export function ConversationSidebar({ open, onToggle, history, activeId, onSelect, onDelete, onClear, user, locked }) {
+  const bankName = useBankName()
   const frame = {
     position: 'sticky', top: SIDEBAR_TOP, alignSelf: 'flex-start',
     height: `calc(100vh - ${SIDEBAR_TOP}px)`,
@@ -85,11 +87,17 @@ export function ConversationSidebar({ open, onToggle, history, activeId, onSelec
                 lineHeight: 1.35, overflow: 'hidden', textOverflow: 'ellipsis',
                 display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical',
               }}>{conversationTitle(entry)}</div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 4, fontSize: 11, color: C.textFaint }}>
+              <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '4px 6px', marginTop: 4, fontSize: 11, color: C.textFaint }}>
                 <span style={{
                   padding: '1px 6px', borderRadius: 99, background: C.bg, border: `1px solid ${C.border}`,
-                  maxWidth: 110, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-                }}>{entry.index || '—'}</span>
+                  maxWidth: 130, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+                }}>{entry.index ? bankName(entry.index) : '—'}</span>
+                {conversationKind(entry) && (
+                  <span style={{
+                    padding: '1px 6px', borderRadius: 99, background: C.accentBg, color: C.accent,
+                    maxWidth: 130, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+                  }}>{conversationKind(entry)}</span>
+                )}
                 {entry.result?._type === 'skill_session' && (
                   <span title="Samtale med oppfølgingsspørsmål" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                         <ThreadIcon size={13} />{entry.turns || entry.result.turns?.length || 1}</span>
