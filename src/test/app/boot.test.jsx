@@ -7,6 +7,7 @@ import { server } from '../mocks/server.js'
 import * as fx from '../mocks/fixtures.js'
 import { renderApp } from '../renderApp.jsx'
 import App from '../../App.jsx'
+import userEvent from '@testing-library/user-event'
 
 const api = (p) => `${fx.API_BASE}${p}`
 
@@ -178,5 +179,31 @@ describe('boot', () => {
     expect(screen.getByText(/Skriv en full adresse/)).toBeInTheDocument()
     await new Promise(r => setTimeout(r, 800))
     expect(window.localStorage.getItem('digiung_lab.server')).toBeNull()
+  })
+
+  // Review B #8: a pause while typing applied «https://lab» and saved it, and
+  // getting back meant typing the default URL exactly.
+  it('does not apply a host without a dot, and resets to the default', async () => {
+    window.localStorage.setItem('digiung_lab.server', 'http://gammel.test')
+    let oldHostHit = false
+    server.use(http.get('http://gammel.test/*', () => { oldHostHit = true; return HttpResponse.error() }))
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(screen.getByRole('button', { name: 'Innstillinger' }))
+    await user.click(screen.getByRole('button', { name: /^Server-URL/ }))
+    const input = screen.getByRole('textbox', { name: 'Server-URL' })
+    expect(input).toHaveValue('http://gammel.test')
+    expect(oldHostHit).toBe(true)
+
+    await user.clear(input)
+    await user.type(input, 'https://lab')
+    expect(screen.getByText(/med et fullt vertsnavn/)).toBeInTheDocument()
+    await new Promise(r => setTimeout(r, 800))
+    expect(window.localStorage.getItem('digiung_lab.server')).toBe('http://gammel.test')
+
+    await user.click(screen.getByRole('button', { name: 'Tilbakestill til standard' }))
+    expect(input).toHaveValue(fx.API_BASE)
+    await waitFor(() => expect(window.localStorage.getItem('digiung_lab.server')).toBeNull())
+    expect(await screen.findByDisplayValue('Ungdata-rapporter')).toBeInTheDocument()
   })
 })

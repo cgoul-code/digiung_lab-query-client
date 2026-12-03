@@ -4948,10 +4948,14 @@ function SettingsMenuRow({ title, description, onClick }) {
 // Every server change reruns the whole bootstrap, so the field keeps a draft
 // and only hands over a complete http(s) URL once typing has paused (audit M4).
 const SERVER_URL_DEBOUNCE_MS = 600
+// A complete http(s) URL whose host has a dot or is localhost, so a pause
+// while typing «https://lab» does not apply a half-typed host.
 function isHttpUrl(value) {
   try {
     const u = new URL(value)
-    return (u.protocol === 'http:' || u.protocol === 'https:') && !!u.hostname
+    const host = u.hostname
+    return (u.protocol === 'http:' || u.protocol === 'https:')
+      && (host === 'localhost' || (host.includes('.') && !host.startsWith('.') && !host.endsWith('.')))
   } catch { return false }
 }
 function ServerUrlField({ server, onServerChange }) {
@@ -4979,8 +4983,14 @@ function ServerUrlField({ server, onServerChange }) {
       <div style={{ fontSize: 12, marginTop: 6, color: valid ? C.textFaint : C.danger }}>
         {valid
           ? 'Tas i bruk når du slutter å skrive, og huskes i denne nettleseren.'
-          : 'Skriv en full adresse som begynner med http:// eller https://.'}
+          : 'Skriv en full adresse som begynner med http:// eller https://, med et fullt vertsnavn (f.eks. server.example.no) eller localhost.'}
       </div>
+      <button type="button"
+        onClick={() => { setDraft(webserverEndPoint); onServerChange(webserverEndPoint) }}
+        disabled={server === webserverEndPoint && draft.trim() === webserverEndPoint}
+        style={{ ...btn.ghost, marginTop: 10 }}>
+        Tilbakestill til standard
+      </button>
     </>
   )
 }
