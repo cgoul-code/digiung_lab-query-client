@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { fetchHealth, isHealthBody } from '../api/catalog.js'
 import { readJson } from '../api/client.js'
+import { unreachableMessage } from '../lib/health.js'
 
 // Polls /health until every dokumentbank is loaded on the server.
 export function useHealth(server) {
@@ -16,6 +17,8 @@ export function useHealth(server) {
     const base = server.replace(/\/$/, '')
     let cancelled = false
     let timer = null
+    // When the current run of «no answer at all» began.
+    let failingSince = null
     const poll = async () => {
       try {
         const r = await fetchHealth(base)
@@ -23,6 +26,7 @@ export function useHealth(server) {
         const d = await readJson(r).catch(e => { if (e.data) return e.data; throw e })
         if (cancelled) return
         if (!isHealthBody(d)) throw Object.assign(new Error('not the health JSON'), { status: r.status, wrongServer: true })
+        failingSince = null
         const ready = !!d.ready
         setHealth({
           state:    ready ? 'ready' : (d.status === 'error' ? 'error' : 'loading'),
@@ -43,6 +47,8 @@ export function useHealth(server) {
         const reached = typeof e?.status === 'number' && e.status !== 0
         const coldStart = [502, 503, 504].includes(e?.status) && !e?.wrongServer
         const empty = { loaded: [], expected: [], failed: {} }
+        if (reached) failingSince = null
+        else failingSince ??= Date.now()
         setHealth(reached && !coldStart
           ? {
               state: 'unreachable', wrongServer: true, ...empty,
@@ -51,7 +57,7 @@ export function useHealth(server) {
           : !reached
           ? {
               state: 'unreachable', ...empty,
-              message: `Får ikke kontakt med serveren på ${base}. Sjekk adressen under Innstillinger → Server-URL. Prøver automatisk igjen…`,
+              message: unreachableMessage(base, Date.now() - failingSince),
             }
           : {
               state: 'connecting', ...empty,

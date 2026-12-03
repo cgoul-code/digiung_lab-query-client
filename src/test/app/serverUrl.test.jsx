@@ -20,6 +20,10 @@ function expectOnlyTheOfflineMessage() {
   expect(alerts[0]).toHaveTextContent(`Får ikke kontakt med serveren på ${BAD}`)
   expect(screen.queryByText(/Serveren starter opp/)).not.toBeInTheDocument()
   expect(screen.queryByText(/Kunne ikke laste/)).not.toBeInTheDocument()
+  // Just after the first failure it may be a server still starting up: no
+  // advice to change the address yet (review D #5).
+  expect(alerts[0]).toHaveTextContent('prøver igjen…')
+  expect(alerts[0]).not.toHaveTextContent('Sjekk adressen')
 }
 
 describe('unreachable server (E1)', () => {
