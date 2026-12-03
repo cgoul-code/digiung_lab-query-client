@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest'
 import { csvCell, entriesToCsv } from '../../lib/csv.js'
+import { describe, it, expect } from 'vitest'
 
 describe('csvCell', () => {
   it('quotes commas, quotes and line breaks', () => {

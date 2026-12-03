@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest'
 import { isHttpUrl, safeHref } from '../../lib/url.js'
+import { describe, it, expect } from 'vitest'
 
 describe('safeHref', () => {
   it('keeps http(s) links', () => {

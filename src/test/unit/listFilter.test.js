@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest'
 import { BLANK_VALUE, listFilterMatch } from '../../lib/listFilter.js'
+import { describe, it, expect } from 'vitest'
 
 describe('listFilterMatch', () => {
   const text = { key: 'tittel', kind: 'text' }

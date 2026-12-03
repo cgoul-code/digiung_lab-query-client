@@ -1,5 +1,15 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { ApiError, apiFetch, readJson } from './api.js'
+import { ADD_DOC_HELP, APP_INFO, PARAM_INFO, REINDEX_INFO } from './content/copy.js'
+import { EXAMPLE_QUESTIONS, MAX_EXAMPLE_QUESTIONS } from './content/examples.js'
+import {
+  ADMIN_FIELDS, FILTER_FIELDS, LANGUAGES, LIST_FILTERS, NO_LIST_FILTER, PROMPT_FIELDS,
+  SOURCE_KINDS,
+} from './content/fields.js'
+import { BUILTIN_QUERY_TYPES } from './content/queryTypes.js'
+import {
+  AGG_RULES, ANCHOR, DEFAULT_AGG_OPPDRAG, EMPTY_WIZARD, RISK_EXAMPLE, STRIPE_COLORS, WIZARD_STEPS,
+} from './content/templateWizard.js'
 import { downloadEntriesCsv } from './lib/csv.js'
 import { downloadText } from './lib/download.js'
 import { classifyPick, titleFromFilename } from './lib/files.js'
@@ -28,30 +38,6 @@ function LoadingDots() {
 const webserverEndPoint = import.meta.env.VITE_API_BASE_URL || (import.meta.env.DEV
   ? 'http://localhost:80'
   : 'https://lab-document-query-g6djhxfnajdjgmbr.swedencentral-01.azurewebsites.net');
-
-const FILTER_FIELDS = [
-  { key: 'tittel',            label: 'Rapport' },
-  { key: 'publisert_av',      label: 'Publisert av' },
-  { key: 'segment',           label: 'Segment' },
-  { key: 'dokumentkategori',  label: 'Dokumentkategori' },
-  { key: 'type_kilde',        label: 'Type kilde' },
-  { key: 'malgruppe',         label: 'Målgruppe' },
-  { key: 'publisert_arstall', label: 'Årstall' },
-]
-
-// No template names a dokumentbank. What a bank offers is its own saved list,
-// set in «Administrer analysemaler» — a template tied to a bank name would
-// vanish with that bank, and nothing in the app could offer it again.
-const BUILTIN_QUERY_TYPES = [
-  { key: 'problems', label: 'Problemer',         description: 'Hvilke problemer sliter unge med?' },
-  { key: 'moments',  label: 'Kritiske øyeblikk', description: 'Vendepunkter i unges liv' },
-  { key: 'personas', label: 'Personas',          description: 'Syntetiser personas basert på funn' },
-  { key: 'free',     label: 'Fri analyse',       description: 'Åpent spørsmål på tvers av alle dokumenter' },
-  { key: 'strategisk_risiko', label: 'Strategisk risiko', description: 'Analysekjede per dokument: driver → sårbarhet → konsekvens → risiko' },
-  // Compliance-svar mot WHO-koden / Baby-Friendly: Konklusjon + begrunnelse +
-  // henvisning.
-  { key: 'who_kode', label: 'WHO-kode compliance', description: 'Regelverkssjekk: Tillatt/Ikke tillatt + begrunnelse + henvisning til artikkel/resolusjon/BFHI-trinn' },
-]
 
 // The live list: built-ins plus whatever has been defined on the server. Kept as
 // a mutated module array — the same trick the theme object C uses — so the many
@@ -127,104 +113,6 @@ const STRUCTURED_OUTPUT_KEYS = {
 function outputKeyFor(queryType) {
   return STRUCTURED_OUTPUT_KEYS[queryType] || 'findings'
 }
-
-// Copy behind the info button next to the «DokumentLab» title — what the tool
-// does, and the order you do it in.
-const APP_INFO = {
-  title: 'Om DokumentLab',
-  paragraphs: [
-    'DokumentLab leser gjennom en dokumentsamling systematisk og oppsummerer funn på tvers. Et vanlig søk plukker ut de tekstbitene som ligner mest på spørsmålet ditt; her går analysen i stedet gjennom hvert dokument for seg, henter ut det som er relevant, og slår deretter funnene sammen til én liste. Dekningsgraden er poenget — derfor står det «X dokumenter besøkt · Y med funn» over resultatet.',
-    'To ting styrer hva du får: hvilken dokumentbank du analyserer, og hvilken analysemal du bruker. Dokumentbanken er samlingen av dokumenter. Analysemalen bestemmer hva som skal hentes ut av hvert dokument — problemer, tiltak, risikoområder, eller noe du definerer selv. Begge deler administreres fra ⚙ Innstillinger øverst til høyre.',
-    'En analyse tar vanligvis 1–3 minutter. Du kan kjøre den uten å skrive noe: da er det analysemalens egen instruks som styrer jobben. Skriver du et spørsmål, spisser det analysen mot akkurat det.',
-  ],
-  steps: [
-    { label: 'Velg dokumentbank', text: 'Nedtrekket øverst bestemmer hvilke dokumenter analysen leser. Nye dokumenter legges til under «Administrer dokumentbank», og må bygges inn i banken før de er med.' },
-    { label: 'Velg analysemal', text: 'Rutene under nedtrekket viser malene denne banken tilbyr. Er du usikker på hva en mal gjør, åpne «Se instruksjonene» i verktøylinjen — der står teksten analysen faktisk kjører på.' },
-    { label: 'Still et spørsmål (valgfritt)', text: 'La feltet stå tomt for å kjøre malen slik den er. Et spørsmål snevrer analysen inn mot ett tema, uten å begrense hvilke dokumenter som leses. Forslagene på den tomme analyseskjermen settes opp per bank under «Administrer dokumentbank».' },
-    { label: 'Juster om nødvendig', text: '«Filtre» begrenser hvilke dokumenter som er med. «Analysedybde» styrer hvor mange tekstbiter som hentes fra hvert dokument. Avkrysningen over søkefeltet avgjør om funnene slås sammen på tvers, eller om du bare vil se hvert dokument for seg.' },
-    { label: 'Kjør analysen', text: 'Klikk «Analyser». Underveis ser du hvilket dokument som behandles og hvor mange som gjenstår. «Avbryt» stopper jobben.' },
-    { label: 'Les resultatet', text: 'Øverst står syntesen på tvers av dokumentene. Under «Analyse per funn» ser du hva hvert dokument bidro med til det enkelte funnet, med sitater og lenker tilbake til kilden.' },
-    { label: 'Ta vare på den', text: '«Last ned rapport (.docx)» gir hele analysen som dokument. Kjøringen lagres også i samtaleloggen til venstre, så du kan hente den fram igjen senere.' },
-  ],
-  footnote: 'Et dokument er ikke med i analysen før det er bygget inn i dokumentbanken. Rader merket «Ikke bygget» venter på steg 2 i «Administrer dokumentbank».',
-}
-
-// Output language for the analysis. The codes match LANGUAGES in the server's
-// aggregate_workflow.py, which turns the code into a directive on the prompts —
-// so this applies to every query type, not just the free one.
-const LANGUAGES = [
-  { code: 'no', label: 'Norwegian (Bokmål)' },
-  { code: 'nn', label: 'Norwegian (Nynorsk)' },
-  { code: 'en', label: 'English' },
-  { code: 'sv', label: 'Swedish' },
-  { code: 'da', label: 'Danish' },
-  { code: 'de', label: 'German' },
-  { code: 'fr', label: 'French' },
-  { code: 'es', label: 'Spanish' },
-  { code: 'it', label: 'Italian' },
-  { code: 'pl', label: 'Polish' },
-  { code: 'ar', label: 'Arabic' },
-  { code: 'so', label: 'Somali' },
-  { code: 'uk', label: 'Ukrainian' },
-]
-
-// Copy for the info buttons on the sliders in the «Analysedybde» drawer.
-const PARAM_INFO = {
-  chunks_per_doc: [
-    'Chunks per doc styrer hvor mange tekstbiter som hentes fra hvert enkelt dokument før ekstraksjonen kjøres. Aggregert analyse besøker alle dokumentene uansett, så denne innstillingen bestemmer dybden per dokument — ikke bredden i materialet. Bitene velges fortsatt etter relevans, men innenfor ett dokument om gangen.',
-    'Høy verdi gir et mer fullstendig bilde av hvert dokument, men analysen tar lengre tid og koster mer, siden hele materialet gjennomgås. Standard er 8. Lange rapporter tåler en høyere verdi; er dokumentene korte, er det lite å hente på å skru opp.',
-  ],
-}
-
-// Step-by-step help for the admin view. Two phases matter here: registering the
-// entry, and rebuilding the index — a document is not searchable until both.
-const ADD_DOC_HELP = {
-  intro: [
-    'Å legge til et dokument skjer i to steg, slik skjermbildet er delt opp: først registreres dokumentet med metadata (steg 1), deretter bygges innholdet inn i dokumentbanken slik at det blir søkbart (steg 2).',
-  ],
-  steps: [
-    { label: 'Velg dokumentbank', text: 'Åpne ⚙ Innstillinger øverst til høyre og velg «Administrer dokumentbank». Velg deretter riktig bank i nedtrekket «Dokumentbank» øverst i panelet. Alt du legger til havner i den banken som står der.' },
-    { label: 'Åpne skjemaet', text: 'Klikk «+ Legg til dokument(er)» til høyre i steg 1.' },
-    { label: 'Velg filer', text: 'Filvelgeren åpnes med en gang. Merk én eller flere PDF-, DOCX- eller PPTX-filer — hold Ctrl eller Shift for å merke flere, eller Ctrl+A for alt i mappen. Ett dokument behandles akkurat som mange.' },
-    { label: 'Se over utvalget', text: 'Listen viser hva som legges til, med størrelse per fil. Ta bort haken på det du ikke vil ha med. Dokumenter som allerede ligger i listen filtreres bort automatisk og røres ikke.' },
-    { label: 'Legg til', text: 'Klikk «Legg til». Er «Avled metadata med AI» krysset av, leses hvert dokument og Tittel, Segment, Publisert av, Årstall, Type kilde, Målgruppe og Oppsummering fylles ut. Uten den får dokumentet en tittel utledet av filnavnet.' },
-    { label: 'Rett metadata', text: 'Klikk «Rediger» på en rad for å justere feltene. Dette er de samme feltene du filtrerer på i analysene, så det lønner seg at de er ryddige og konsekvente. «Dokumentkategori» fylles ikke ut av AI — den setter du selv, og feltet foreslår kategoriene banken allerede bruker. Rettet metadata gjelder med en gang og krever ingen ny bygging.' },
-    { label: 'Oppdater dokumentbanken', text: 'Nederst, i steg 2 «Bygg dokumentbanken», klikker du «Oppdater dokumentbanken» — da prosesseres kun de nye oppføringene, og dokumentet blir søkbart. «Bygg dokumentbanken på nytt» sletter hele banken og bygger den opp fra bunnen; det tar mye lengre tid og trengs normalt ikke.' },
-  ],
-  footnote: 'Trinnene over registrerer bare dokumentet. Det er først etter «Oppdater dokumentbanken» at innholdet ligger i dokumentbanken og kan søkes i.',
-}
-
-// Copy for the info button next to the two build buttons in the reindex panel.
-const REINDEX_INFO = {
-  title: 'Bygge dokumentbanken',
-  paragraphs: [
-    '«Oppdater dokumentbanken» prosesserer bare oppføringene som ikke er bygget inn ennå. Dokumenter du nettopp har lagt til blir lest, delt opp i tekstbiter og gjort søkbare, mens alt som allerede ligger i banken røres ikke. Dette er den du bruker til daglig, og den tar kort tid fordi bare det nye behandles.',
-    '«Bygg dokumentbanken på nytt» sletter hele banken og bygger den opp fra bunnen av samtlige oppføringer. Det tar mye lengre tid og trengs normalt ikke — bruk den bare hvis banken har blitt inkonsistent, eller etter endringer som må slå gjennom på alt innhold. Dokumentene i listen forsvinner ikke; det er kun det innebygde søkeinnholdet som bygges om.',
-  ],
-}
-
-// Example questions per index name. `_default` is used for any index without
-// a tailored set.
-const EXAMPLE_QUESTIONS = {
-  _default: [
-    'Hvilke temaer er gjennomgående i materialet?',
-    'Hva er de viktigste funnene på tvers av dokumentene?',
-    'Hvilke mønstre beskrives i flere av dokumentene?',
-  ],
-  DigiUng_lab: [
-    'Hvilke utfordringer er gjennomgående blant unge i materialet?',
-    'Hva er de viktigste vendepunktene i unges liv?',
-    'Hvilke behov beskrives på tvers av dokumentene?',
-  ],
-  Strategisk_risiko: [
-    'Hvilke strategiske risikoer fremgår på tvers av dokumentene?',
-    'Hvilke drivere og sårbarheter er gjennomgående?',
-    'Hvilke kunnskapshull bør ledergruppen være oppmerksom på?',
-  ],
-}
-
-// The server caps a bank's list at the same number.
-const MAX_EXAMPLE_QUESTIONS = 8
 
 // Questions stored on the server, keyed by bank. Mutated like the theme object
 // C, so the many read sites pick up the loaded set without threading a prop.
@@ -1813,30 +1701,6 @@ function StructuredDocAnalysis({ entry, spec }) {
   )
 }
 
-// The two «system» prompts carry the analytical instruction and are the point
-// of this editor. The two others are templates that inject the document text
-// and the collected findings — placeholders like {context} and {all_findings}
-// are what make the analysis see anything at all, so a typo there silently
-// produces an empty analysis. They are shown for transparency, not editing.
-const PROMPT_FIELDS = [
-  {
-    key: 'extract_system', label: 'Instruksjon per dokument', editable: true,
-    hint: 'Styrer hva som hentes ut av hvert enkelt dokument.',
-  },
-  {
-    key: 'extract_prompt', label: 'Mal per dokument', editable: false,
-    hint: 'Fast mal som sender dokumentets tekst inn i analysen.',
-  },
-  {
-    key: 'aggregate_system', label: 'Instruksjon for oppsummeringen', editable: true,
-    hint: 'Styrer hvordan funnene fra alle dokumentene settes sammen.',
-  },
-  {
-    key: 'aggregate_prompt', label: 'Mal for oppsummeringen', editable: false,
-    hint: 'Fast mal som sender de innsamlede funnene inn i oppsummeringen.',
-  },
-]
-
 // A textarea that grows with its content, so a long instruction isn't read
 // through a four-line slot.
 function AutoTextarea({ value, onChange, readOnly, ...rest }) {
@@ -2082,40 +1946,11 @@ function AggregateResultCard({ data, onDismiss }) {
   )
 }
 
-// ── Admin view ────────────────────────────────────────────────────────────────
-
-const ADMIN_FIELDS = [
-  { key: 'tittel',            label: 'Tittel',        type: 'text' },
-  { key: 'segment',           label: 'Segment',       type: 'text' },
-  // Set by hand, not derived: suggestions come from what the bank already uses.
-  { key: 'dokumentkategori',  label: 'Dokumentkategori', type: 'text', suggest: true },
-  { key: 'publisert_av',      label: 'Publisert av',  type: 'text' },
-  { key: 'publisert_arstall', label: 'Årstall',       type: 'number' },
-  { key: 'type_kilde',        label: 'Type kilde',    type: 'text' },
-  { key: 'malgruppe',         label: 'Målgruppe',     type: 'text' },
-  { key: 'antall_deltakere',  label: 'Ant. deltakere', type: 'text' },
-  { key: 'kilde_url',         label: 'Kilde-URL (sitatlenke)', type: 'text' },
-  { key: 'oppsummering',      label: 'Oppsummering',  type: 'textarea' },
-]
-
 // The heading row and each document row are grids of their own, so they only
 // line up if every column has a width that doesn't depend on its content. The
 // last one holds the buttons and is the reason: sized `auto`, a row with an
 // extra button squeezed its neighbours and the headings drifted.
 const LIST_COLUMNS = 'minmax(0, 2fr) minmax(0, 1.5fr) minmax(0, 1.15fr) minmax(0, 1.15fr) 84px 332px'
-
-// Every column heading narrows its own column. A column of free text gets a
-// search box; one with a handful of repeated values gets those values to pick
-// from; the source column has only the one distinction worth filtering on.
-const LIST_FILTERS = [
-  { key: 'tittel',            label: 'Tittel',   kind: 'text' },
-  { key: 'kilde',             label: 'Kilde',    kind: 'source' },
-  { key: 'dokumentkategori',  label: 'Kategori', kind: 'value' },
-  { key: 'segment',           label: 'Segment',  kind: 'value' },
-  { key: 'publisert_arstall', label: 'År',       kind: 'value' },
-]
-const NO_LIST_FILTER = Object.fromEntries(LIST_FILTERS.map(f => [f.key, '']))
-const SOURCE_KINDS = [{ value: 'fil', label: 'Fil' }, { value: 'url', label: 'Nettside' }]
 
 // Modal shell shared by the settings panel and the entry editor: a backdrop
 // that closes on click, Escape to dismiss, and a scroll lock on the page behind
@@ -4904,104 +4739,12 @@ function SettingsModal({ open, onClose, server, onServerChange, themeName, onThe
 // ── App ───────────────────────────────────────────────────────────────────────
 const SIDEBAR_TOP = 61  // height of the sticky top bar
 
-// Sits next to ConversationSidebar and behaves the same way: a rail that
-// expands into a working panel, so document admin opens alongside the analysis
-// view instead of replacing it. Wider than the log — the document table needs
-// the room.
-// ── Veiviser for nye analysemaler ─────────────────────────────────────────────
-// A template is two instructions and two JSON shapes, and writing all four as
-// prose means keeping an instruction in step with an example further down it.
-// The veiviser asks for the parts instead — what to ask each document, how to
-// answer, which concepts to keep apart, and which fields to hand back — and the
-// server writes the prompts from the answers. The answers are stored with the
-// template, so reopening it shows the questions again rather than the prose.
-
-const EMPTY_WIZARD = {
-  rolle: '', oppdrag: '', svarstil: '', irrelevant_regel: '',
-  begreper: [],
-  doc_fields: [], doc_notes: [],
-  agg_rolle: '', agg_oppdrag: '', agg_svarstil: '',
-  agg_svarstil_lik: true,
-  agg_regler: ['monstre', 'sla_sammen', 'kilder', 'ikke_nytt', 'begreper'],
-  agg_item_fields: [], agg_top_fields: [],
-  item_label: '', item_beskrivelse: '', items_label: '',
-}
-
-// How the synthesis merges findings. The sentences are the server's
-// (WIZARD_AGG_RULES in query_server.py), shown verbatim: what is ticked is what
-// the model reads. `begreper` is handled on its own, since it depends on step 2.
-const AGG_RULES = [
-  { key: 'monstre',      text: 'Identifiser mønstre som går igjen på tvers av dokumentene.' },
-  { key: 'sla_sammen',   text: 'Slå sammen funn som overlapper eller beskriver det samme, i stedet for å gjenta dem.' },
-  { key: 'kilder',       text: 'Oppgi for hvert funn hvilke dokumenter (titler) som peker i samme retning.' },
-  { key: 'flere_kilder', text: 'Prioriter funn som støttes av flere dokumenter, og si tydelig fra når et funn bare bygger på ett.' },
-  { key: 'sorter',       text: 'List de best underbygde funnene først.' },
-  { key: 'ikke_nytt',    text: 'Ikke legg til funn som ikke finnes i analysene per dokument.' },
-]
-
 // Rules are editable free text ({text, on}). Seed the list from the built-in
 // defaults for a set of ticked keys — used for new templates and to reopen
 // older ones saved before the rules became editable.
 function rulesFromKeys(keys) {
   const on = new Set(keys || [])
   return AGG_RULES.map(r => ({ text: r.text, on: on.has(r.key) }))
-}
-
-// Where the summary starts when nothing is written yet — the rules and fields
-// below it do most of the work.
-const DEFAULT_AGG_OPPDRAG = 'Du får analysene av hvert enkelt dokument og skal slå dem sammen til en samlet oversikt på tvers av dokumentene.'
-
-// Strategisk risiko, as the veiviser would have been filled in to produce it.
-// Offered as a starting point because it is the worked example people know: the
-// quickest way to see what belongs in each box is to read one that is filled.
-const RISK_EXAMPLE = {
-  label: 'Strategisk risiko (kopi)',
-  key: 'strategisk_risiko_kopi',
-  description: 'Analysekjede per dokument: driver → sårbarhet → konsekvens → risiko',
-  default_question: 'Hvilke strategiske drivere, sårbarheter, konsekvenser og risikoer fremgår av dokumentet?',
-  wizard: {
-    rolle: 'Du er en analyseassistent for strategisk risikoanalyse i Helsedirektoratet.',
-    oppdrag: 'Du analyserer ett kildedokument om gangen (årsrapporter, tildelingsbrev, hovedinstruks, strategi, riksrevisjonsrapport o.l.) og utleder mulige strategiske risikoer.\nArbeid etter analysekjeden: kildefunn -> driver -> relevans -> sårbarhet -> konsekvens -> risiko -> avklaringsspørsmål.',
-    svarstil: 'Bruk et nøkternt, presist og direktoratstilpasset språk. Unngå konsulentspråk, dramatisering og bastante konklusjoner. Ikke foreslå tiltak. Ikke forveksle drivere, sårbarheter, konsekvenser og risiko. Ikke gjør operative forhold strategiske uten å forklare hvorfor de har strategisk betydning.',
-    irrelevant_regel: 'Hvis dokumentet ikke er relevant for strategisk risiko',
-    begreper: [
-      { term: 'Driver', definisjon: 'et eksternt utviklingstrekk, styringskrav eller rammevilkår som kan påvirke direktoratets oppdrag, handlingsrom, prioriteringer eller måloppnåelse over tid. En driver er IKKE en risiko i seg selv.' },
-      { term: 'Sårbarhet', definisjon: 'et forhold ved direktoratets ansvar, rolle, kapasitet, kompetanse, styring, samhandling, data, teknologi, regelverksetterlevelse eller avhengigheter som kan svekke evnen til å møte en driver.' },
-      { term: 'Konsekvens', definisjon: 'hva det kan bety for måloppnåelse, samfunnsoppdrag, ressursbruk, styring og kontroll, sikkerhet, beredskap, legitimitet eller tillit.' },
-      { term: 'Risiko', definisjon: 'en usikkerhet som kan påvirke direktoratets evne til å ivareta samfunnsoppdrag, måloppnåelse, styringskrav eller prioriteringsevne over 3-5 år. Risiko oppstår når en driver møter en sårbarhet og kan gi vesentlig konsekvens.' },
-    ],
-    doc_notes: [
-      { key: 'relevans', label: 'Relevans', beskrivelse: 'kort vurdering av dokumentets relevans for strategisk risiko', lead: true },
-      { key: 'kildegrunnlag_styrke', label: 'Kildegrunnlagets styrke', beskrivelse: 'kort vurdering av hvor sterkt kildegrunnlaget er' },
-    ],
-    doc_fields: [
-      { key: 'kildefunn', label: 'Kildefunn', beskrivelse: 'det dokumentet faktisk sier, direkte forankret i kilden' },
-      { key: 'drivere', label: 'Drivere', beskrivelse: 'mulige strategiske drivere' },
-      { key: 'sarbarheter', label: 'Mulige sårbarheter', beskrivelse: 'mulige sårbarheter som bør undersøkes, formulert som hypoteser/spørsmål' },
-      { key: 'konsekvenser', label: 'Mulige konsekvenser', beskrivelse: 'mulige konsekvenser' },
-      { key: 'risikoer', label: 'Foreløpige risikoer', beskrivelse: 'foreløpige strategiske risikoer, formulert som usikkerhet over 3-5 år' },
-      { key: 'avklaringssporsmal', label: 'Avklaringsspørsmål', beskrivelse: 'spørsmål til videre avklaring' },
-    ],
-    agg_rolle: 'Du er analytiker i risikoteamet.',
-    agg_oppdrag: 'Du får analyser per dokument og skal lage en syntese på tvers: en samlet oversikt over mulige strategiske risikoområder.',
-    agg_regler: ['monstre', 'sla_sammen', 'kilder', 'ikke_nytt', 'begreper'],
-    agg_svarstil_lik: false,
-    agg_svarstil: 'Bruk et nøkternt, presist og direktoratstilpasset språk. Ikke foreslå tiltak.',
-    agg_item_fields: [
-      { key: 'drivere', label: 'Drivere', beskrivelse: 'drivere som støtter temaet' },
-      { key: 'sarbarheter', label: 'Sårbarheter', beskrivelse: 'mulige sårbarheter som bør undersøkes' },
-      { key: 'konsekvenser', label: 'Konsekvenser', beskrivelse: 'mulige konsekvenser' },
-      { key: 'risikoer', label: 'Risikoer', beskrivelse: 'foreløpige strategiske risikoer', tone: 'danger' },
-    ],
-    agg_top_fields: [
-      { key: 'monstre', label: 'Overordnede mønstre', beskrivelse: 'overordnede mønstre på tvers av dokumentene', lead: true },
-      { key: 'usikkerhet_kunnskapshull', label: 'Usikkerhet og kunnskapshull', beskrivelse: 'usikkerhet og kunnskapshull' },
-      { key: 'sporsmal_til_ledergruppen', label: 'Spørsmål til ledergruppen', beskrivelse: 'spørsmål til ledergruppen' },
-    ],
-    item_label: 'Kort navn på risikoområde/tema',
-    item_beskrivelse: '1-3 setninger',
-    items_label: 'risikoområder',
-  },
 }
 
 function WizardArea({ value, onChange, placeholder, minHeight = 70 }) {
@@ -5074,10 +4817,6 @@ function ConceptRows({ rows, onChange }) {
   )
 }
 
-// Colours an author can put on a field's margin stripe. Fixed hexes so the
-// stripe reads the same in light and dark; legacy 'danger' maps to the first.
-const STRIPE_COLORS = ['#DC2626', '#EA580C', '#D97706', '#16A34A', '#0891B2', '#2563EB', '#7C3AED', '#DB2777']
-
 // Pick the margin-stripe colour for a field (or none). Replaces the old
 // "Marker som alvorlig" on/off checkbox with a small swatch row.
 function TonePicker({ value, onChange, showLabel = true }) {
@@ -5102,8 +4841,7 @@ function TonePicker({ value, onChange, showLabel = true }) {
 // The fields that make up the JSON. A field per document, per finding and
 // across findings are edited the same way; only a finding's fields are drawn
 // with a stripe, so only they are offered a colour.
-const ANCHOR = '__anchor__'
-
+//
 // `anchor` names what the fields are shown around — the findings, or the lists
 // per document. It sits in the list as a row of its own: a field above it is
 // shown before, a field below it after, so the order in the dialog is the order
@@ -5260,8 +4998,6 @@ function WizardSection({ title, hint, children }) {
     </div>
   )
 }
-
-const WIZARD_STEPS = ['Om malen', 'Per dokument', 'Oppsummering', 'Se over']
 
 // A row that arrives with a key keeps it: the key is what a stored answer is
 // filed under, so editing the heading afterwards must not quietly rename it.
