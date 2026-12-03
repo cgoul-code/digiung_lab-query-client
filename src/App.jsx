@@ -1563,6 +1563,62 @@ function lockedWhile(locked) {
   return locked ? { pointerEvents: 'none', opacity: 0.4, userSelect: 'none' } : null
 }
 
+// ── Reading API answers ──────────────────────────────────────────────────────
+// Azure answers a 502/504 or a too-large upload (413) with an HTML page, so
+// parsing every answer as JSON used to show the user «Unexpected token '<'».
+// All calls go through apiFetch() and readJson(): failures become an ApiError
+// whose message is fit to show as is.
+class ApiError extends Error {
+  constructor(message, status, data = null) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status   // 0 when the server could not be reached at all
+    this.data = data       // the JSON body of an error answer, if there was one
+  }
+}
+
+const NETWORK_ERROR_MESSAGE = 'Får ikke kontakt med serveren. Den kan være i ferd med å starte — prøv igjen om litt.'
+
+function httpErrorMessage(status) {
+  if (status === 413) return 'Filen er for stor for serveren (feil 413).'
+  if (status === 401 || status === 403) return `Ingen tilgang (feil ${status}).`
+  if (status === 404) return 'Fant ikke det som ble etterspurt på serveren (feil 404).'
+  if (status === 502 || status === 503 || status === 504) {
+    return `Serveren svarer ikke akkurat nå (feil ${status}). Den kan være i ferd med å starte — prøv igjen om litt.`
+  }
+  return `Serveren svarte med en feil (${status}).`
+}
+
+// fetch() that turns «could not connect» into an ApiError with status 0.
+// Aborts are passed through untouched.
+async function apiFetch(url, options) {
+  try {
+    return await fetch(url, options)
+  } catch (e) {
+    if (e?.name === 'AbortError') throw e
+    throw new ApiError(NETWORK_ERROR_MESSAGE, 0)
+  }
+}
+
+// The JSON body of a successful answer. Throws an ApiError otherwise, using
+// the server's own message (`message`, then `error`) when it sent one.
+async function readJson(res) {
+  const type = res.headers.get('content-type') || ''
+  let data
+  let parsed = false
+  if (/json/i.test(type)) {
+    try { data = await res.json(); parsed = true } catch { /* fall through */ }
+  }
+  if (!res.ok) {
+    const own = parsed && data && typeof data === 'object' ? (data.message || data.error) : ''
+    throw new ApiError(typeof own === 'string' && own ? own : httpErrorMessage(res.status), res.status, parsed ? data : null)
+  }
+  if (!parsed) {
+    throw new ApiError('Serveren svarte med noe annet enn ventet. Kontroller Server-URL, eller prøv igjen om litt.', res.status)
+  }
+  return data
+}
+
 // A server that is still loading its indexes refuses connections outright, so
 // the fetch throws rather than returning a status. Both that and a 502/503/504
 // mean «not up yet» — worth waiting for, unlike a 404 or a 400.
@@ -1571,7 +1627,7 @@ async function fetchWithRetry(url, options, { attempts = 5, onWait } = {}) {
   for (let i = 1; i <= attempts; i++) {
     let res = null
     try {
-      res = await fetch(url, options)
+      res = await apiFetch(url, options)
       if (res.status !== 502 && res.status !== 503 && res.status !== 504) return res
     } catch (e) {
       if (i === attempts) throw e
@@ -1975,7 +2031,7 @@ function ReportDownloads({ jobId }) {
     if (busy) return
     setBusy(fmt); setError('')
     try {
-      const res = await fetch(href)
+      const res = await apiFetch(href)
       if (res.status === 404) {
         throw new Error('Rapporten er ikke lenger tilgjengelig: serveren tar vare på en analyse i én time, '
           + 'og glemmer den ved omstart. Kjør analysen på nytt for å laste ned rapporten.')
@@ -1994,9 +2050,7 @@ function ReportDownloads({ jobId }) {
       a.remove()
       setTimeout(() => URL.revokeObjectURL(url), 10000)
     } catch (err) {
-      setError(err instanceof TypeError
-        ? 'Får ikke kontakt med serveren — prøv igjen om litt.'
-        : err.message)
+      setError(err.message)
     } finally {
       setBusy('')
     }
@@ -2384,12 +2438,11 @@ function AdminEntryRow({ entry, server, indexName, onSaved, onDeleted, onChanged
     setDeriving(true); setErr('')
     try {
       const url = `${server.replace(/\/$/, '')}/admin/derive-metadata`
-      const res = await fetch(url, {
+      const res = await apiFetch(url, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ index_name: indexName, key }),
       })
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error || res.statusText)
+      const data = await readJson(res)
       const m = data.metadata || {}
       setDraft(prev => {
         const next = { ...prev }
@@ -2419,9 +2472,8 @@ function AdminEntryRow({ entry, server, indexName, onSaved, onDeleted, onChanged
       const fd = new FormData()
       fd.append('file', selFile)
       fd.append('replace_key', key)
-      const res = await fetch(url, { method: 'POST', body: fd })
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error || res.statusText)
+      const res = await apiFetch(url, { method: 'POST', body: fd })
+      await readJson(res)
       onChanged?.()
     } catch (e) { setErr(e.message); setBusy(false) }
   }
@@ -2430,12 +2482,11 @@ function AdminEntryRow({ entry, server, indexName, onSaved, onDeleted, onChanged
     setBusy(true); setErr('')
     try {
       const url = `${server.replace(/\/$/, '')}/admin/entries?index_name=${encodeURIComponent(indexName)}&key=${encodeURIComponent(key)}`
-      const res = await fetch(url, {
+      const res = await apiFetch(url, {
         method: 'PUT', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(draft),
       })
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error || res.statusText)
+      const data = await readJson(res)
       setEditingKey(null)
       onSaved(data.entry)
     } catch (e) { setErr(e.message) }
@@ -2447,9 +2498,8 @@ function AdminEntryRow({ entry, server, indexName, onSaved, onDeleted, onChanged
     setBusy(true); setDeleting(true); setErr('')
     try {
       const url = `${server.replace(/\/$/, '')}/admin/entries?index_name=${encodeURIComponent(indexName)}&key=${encodeURIComponent(key)}`
-      const res = await fetch(url, { method: 'DELETE' })
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error || res.statusText)
+      const res = await apiFetch(url, { method: 'DELETE' })
+      await readJson(res)
       onDeleted(key)   // row unmounts here
     } catch (e) { setErr(e.message); setBusy(false); setDeleting(false) }
   }
@@ -2634,11 +2684,10 @@ function ReindexPanel({ server, indexName, onDone, onBusyChange, onRepaired, toI
   const repairManifest = async () => {
     setRepairing(true); setRepairMsg(''); setErr('')
     try {
-      const res = await fetch(
+      const res = await apiFetch(
         `${server.replace(/\/$/, '')}/admin/reindex/backfill-manifest?index_name=${encodeURIComponent(indexName)}`,
         { method: 'POST' })
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error || res.statusText)
+      const data = await readJson(res)
       const left = (data.still_unbuilt || []).length
       setRepairMsg(
         data.added > 0
@@ -2672,14 +2721,13 @@ function ReindexPanel({ server, indexName, onDone, onBusyChange, onRepaired, toI
     ;(async () => {
       try {
         const base = server.replace(/\/$/, '')
-        const res = await fetch(`${base}/admin/reindex/${savedJobId}?last=0`)
+        const res = await apiFetch(`${base}/admin/reindex/${savedJobId}?last=0`)
         if (cancelled) return
         if (res.status === 404) {
           try { localStorage.removeItem(storageKey) } catch { /* ignore */ }
           return
         }
-        if (!res.ok) throw new Error(res.statusText)
-        const data = await res.json()
+        const data = await readJson(res)
         if (cancelled) return
         const initialEvents = data.events || []
         eventCountRef.current = initialEvents.length
@@ -2718,9 +2766,8 @@ function ReindexPanel({ server, indexName, onDone, onBusyChange, onRepaired, toI
     try {
       const base = server.replace(/\/$/, '')
       const url = `${base}/admin/reindex?index_name=${encodeURIComponent(indexName)}&mode=${mode}`
-      const res = await fetch(url, { method: 'POST' })
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error || res.statusText)
+      const res = await apiFetch(url, { method: 'POST' })
+      const data = await readJson(res)
       setInterrupted(false)
       try { localStorage.setItem(storageKey, data.job_id) } catch { /* ignore */ }
       poll(data.job_id)
@@ -2730,7 +2777,7 @@ function ReindexPanel({ server, indexName, onDone, onBusyChange, onRepaired, toI
   const poll = async (jobId) => {
     try {
       const base = server.replace(/\/$/, '')
-      const res = await fetch(`${base}/admin/reindex/${jobId}?last=${eventCountRef.current}`)
+      const res = await apiFetch(`${base}/admin/reindex/${jobId}?last=${eventCountRef.current}`)
       if (res.status === 404) {
         // The server lost the job — almost always an instance restart. The work
         // isn't lost with it: the manifest is only written after each batch is
@@ -2740,8 +2787,7 @@ function ReindexPanel({ server, indexName, onDone, onBusyChange, onRepaired, toI
         setBusy(false)
         return
       }
-      if (!res.ok) throw new Error(res.statusText)
-      const data = await res.json()
+      const data = await readJson(res)
       const newEvents = data.events || []
       eventCountRef.current += newEvents.length
       // Detect terminal events locally — server may lag updating `status` after emitting `done`.
@@ -3253,9 +3299,8 @@ function BulkAddPanel({ server, indexName, entries, files, scanned, unsupported,
   const deriveFields = async (base, file) => {
     const fd = new FormData()
     fd.append('file', file)
-    const res = await fetch(`${base}/admin/derive-metadata`, { method: 'POST', body: fd })
-    const data = await res.json()
-    if (!res.ok) throw new Error(data.error || res.statusText)
+    const res = await apiFetch(`${base}/admin/derive-metadata`, { method: 'POST', body: fd })
+    const data = await readJson(res)
     return data.metadata || {}
   }
 
@@ -3287,10 +3332,9 @@ function BulkAddPanel({ server, indexName, entries, files, scanned, unsupported,
         if (!meta.tittel) fd.set('tittel', titleFromFilename(file.name))
         // No overwrite flag: a duplicate that slipped past the pre-filter is
         // reported back as failed rather than silently replacing what's there.
-        const res = await fetch(`${base}/admin/entries?index_name=${encodeURIComponent(indexName)}`,
+        const res = await apiFetch(`${base}/admin/entries?index_name=${encodeURIComponent(indexName)}`,
           { method: 'POST', body: fd })
-        const data = await res.json().catch(() => ({}))
-        if (!res.ok) throw new Error(data.error || res.statusText)
+        const data = await readJson(res)
         if (data.entry) added.push(data.entry)
       } catch (e) {
         failed.push({ name: file.name, error: e.message })
@@ -3522,8 +3566,8 @@ function ExampleQuestions({ server, indexName, onChanged }) {
 
   useEffect(() => {
     let cancelled = false
-    fetch(`${base}/admin/example-questions`)
-      .then(r => r.ok ? r.json() : Promise.reject(r.status))
+    apiFetch(`${base}/admin/example-questions`)
+      .then(readJson)
       .then(map => {
         if (cancelled) return
         const qs = Array.isArray(map?.[indexName]) ? map[indexName] : []
@@ -3551,16 +3595,14 @@ function ExampleQuestions({ server, indexName, onChanged }) {
   const save = async () => {
     setBusy(true); setErr(''); setMsg('')
     try {
-      const res = await fetch(`${base}/admin/example-questions/${encodeURIComponent(indexName)}`, {
+      const res = await apiFetch(`${base}/admin/example-questions/${encodeURIComponent(indexName)}`, {
         method: 'PUT', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ questions: clean }),
       })
-      const data = await res.json().catch(() => ({}))
-      if (!res.ok) {
-        throw new Error(data.error || (res.status === 404
-          ? 'Serveren har ikke støtte for eksempelspørsmål ennå.'
-          : res.statusText))
-      }
+      const data = await readJson(res).catch(e => {
+        if (e.status === 404 && !e.data) throw new ApiError('Serveren har ikke støtte for eksempelspørsmål ennå.', 404)
+        throw e
+      })
       setSaved(data.questions); setDraft(data.questions); setLoadErr('')
       setMsg(data.using_defaults
         ? 'Lagret. Analysen viser nå standardspørsmålene.'
@@ -3650,8 +3692,8 @@ function AddExistingReports({ server, indexName, entries, onAdded, onClose }) {
   useEffect(() => {
     let cancelled = false
     const base = server.replace(/\/$/, '')
-    fetch(`${base}/admin/reports`)
-      .then(r => r.ok ? r.json() : Promise.reject())
+    apiFetch(`${base}/admin/reports`)
+      .then(readJson)
       .then(d => { if (!cancelled) setReports(d.reports || []) })
       .catch(() => { if (!cancelled) setReports([]) })
     return () => { cancelled = true }
@@ -3686,13 +3728,12 @@ function AddExistingReports({ server, indexName, entries, onAdded, onClose }) {
       setProgress({ done: i, total: chosen.length })
       const r = chosen[i]
       try {
-        const res = await fetch(`${base}/admin/entries?index_name=${encodeURIComponent(indexName)}`, {
+        const res = await apiFetch(`${base}/admin/entries?index_name=${encodeURIComponent(indexName)}`, {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(r.entry),
         })
-        const data = await res.json().catch(() => ({}))
         if (res.status === 409) { skipped++; continue }
-        if (!res.ok) throw new Error(data.error || res.statusText)
+        const data = await readJson(res)
         if (data.entry) added.push(data.entry)
       } catch (e) {
         failed.push({ name: r.tittel || r.key, error: e.message })
@@ -3836,8 +3877,8 @@ function AdminView({ server, indexName, indexes, onSelectIndex, onBackToSearch, 
     setAllReports(null); setSelectedKeys(new Set()); setReportSearch('')
     setSelectedQTs(new Set(defaultQueryTypeKeys()))
     const base = server.replace(/\/$/, '')
-    fetch(`${base}/admin/reports`)
-      .then(r => r.ok ? r.json() : Promise.reject())
+    apiFetch(`${base}/admin/reports`)
+      .then(readJson)
       .then(d => { if (!cancelled) setAllReports(d.reports || []) })
       .catch(() => { if (!cancelled) setAllReports([]) })
     return () => { cancelled = true }
@@ -3869,14 +3910,13 @@ function AdminView({ server, indexName, indexes, onSelectIndex, onBackToSearch, 
     const tick = async () => {
       if (finished) return
       try {
-        const r = await fetch(`${base}/admin/reindex/${encodeURIComponent(jobId)}?last=${last}`)
+        const r = await apiFetch(`${base}/admin/reindex/${encodeURIComponent(jobId)}?last=${last}`)
         if (finished) return
         if (r.status === 404) {
           finish({ status: 'error', message: 'nedlastingsjobben finnes ikke lenger på serveren (den kan ha startet på nytt)' })
           return
         }
-        if (!r.ok) throw new Error(`HTTP ${r.status}`)
-        const d = await r.json()
+        const d = await readJson(r)
         if (finished) return
         failures = 0
         last = d.total ?? last
@@ -3921,19 +3961,18 @@ function AdminView({ server, indexName, indexes, onSelectIndex, onBackToSearch, 
       const base = server.replace(/\/$/, '')
       const chosen = (allReports || []).filter(r => selectedKeys.has(r.key)).map(r => r.entry)
       const query_types = QUERY_TYPES.filter(qt => selectedQTs.has(qt.key)).map(qt => qt.key)
-      const res  = await fetch(`${base}/admin/indexes`, {
+      const res  = await apiFetch(`${base}/admin/indexes`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name, entries: chosen, query_types }),
       })
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error || res.statusText)
+      const data = await readJson(res)
 
       if (label !== name) {
-        const lres = await fetch(`${base}/admin/bank-labels/${encodeURIComponent(name)}`, {
+        const lres = await apiFetch(`${base}/admin/bank-labels/${encodeURIComponent(name)}`, {
           method: 'PUT', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ label }),
         })
-        const ldata = await lres.json().catch(() => ({}))
+        const ldata = await readJson(lres).catch(e => ({ error: e.message }))
         if (lres.ok) {
           onBankRenamed?.(name, ldata.label)
         } else {
@@ -3999,13 +4038,12 @@ function AdminView({ server, indexName, indexes, onSelectIndex, onBackToSearch, 
     setRenameBusy(true); setRenameErr('')
     try {
       const base = server.replace(/\/$/, '')
-      const res = await fetch(`${base}/admin/bank-labels/${encodeURIComponent(indexName)}`, {
+      const res = await apiFetch(`${base}/admin/bank-labels/${encodeURIComponent(indexName)}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ label: renameValue }),
       })
-      const data = await res.json().catch(() => ({}))
-      if (!res.ok) throw new Error(data.error || res.statusText)
+      const data = await readJson(res)
       onBankRenamed?.(indexName, data.label)
       setRenameOpen(false)
     } catch (err) {
@@ -4022,9 +4060,8 @@ function AdminView({ server, indexName, indexes, onSelectIndex, onBackToSearch, 
       const q = encodeURIComponent(indexName)
       // The endpoint wants the name twice — a mistargeted call fails instead of
       // wiping the wrong bank.
-      const res = await fetch(`${base}/admin/indexes?index_name=${q}&confirm=${q}`, { method: 'DELETE' })
-      const data = await res.json().catch(() => ({}))
-      if (!res.ok) throw new Error(data.error || res.statusText)
+      const res = await apiFetch(`${base}/admin/indexes?index_name=${q}&confirm=${q}`, { method: 'DELETE' })
+      const data = await readJson(res)
       setDeleteOpen(false)
       setDeleteName('')
       // The bank is gone, so nothing about it is pending any more.
@@ -4045,7 +4082,7 @@ function AdminView({ server, indexName, indexes, onSelectIndex, onBackToSearch, 
       const res = await fetchWithRetry(
         `${base}/admin/reindex/pending?index_name=${encodeURIComponent(indexName)}`)
       if (!res?.ok) return
-      const data = await res.json()
+      const data = await readJson(res)
       setUnbuiltKeys(new Set(data.to_ingest || []))
       setToPrune(data.to_prune || 0)
     } catch { /* the panel still works without the flags */ }
@@ -4070,9 +4107,9 @@ function AdminView({ server, indexName, indexes, onSelectIndex, onBackToSearch, 
         undefined,
         { onWait: (i, n) => { if (!stale()) setWaiting(`Får ikke kontakt med serveren — prøver igjen (${i}/${n})…`) } },
       )
-      const data = await res.json()
+      const data = await readJson(res).catch(e => e)
       if (stale()) return
-      if (!res.ok) throw new Error(data.error || res.statusText)
+      if (data instanceof Error) throw data
       const list = data.entries || []
       // The first list we see is the committed state. Closing without building
       // restores it, so the panel behaves like an edit session you can discard.
@@ -4083,7 +4120,7 @@ function AdminView({ server, indexName, indexes, onSelectIndex, onBackToSearch, 
     } catch (e) {
       if (stale()) return
       // The browser's own wording for an unreachable host says nothing useful.
-      const offline = e instanceof TypeError
+      const offline = e instanceof ApiError && e.status === 0
       setErr(offline
         ? 'Får ikke kontakt med serveren. Den kan fortsatt være i ferd med å starte — prøv igjen om litt.'
         : e.message)
@@ -4132,9 +4169,8 @@ function AdminView({ server, indexName, indexes, onSelectIndex, onBackToSearch, 
 
     let current
     try {
-      const res = await fetch(entryUrl())
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error || res.statusText)
+      const res = await apiFetch(entryUrl())
+      const data = await readJson(res)
       current = data.entries || []
     } catch (e) {
       return {
@@ -4162,8 +4198,8 @@ function AdminView({ server, indexName, indexes, onSelectIndex, onBackToSearch, 
       setRestoring({ done: i, total: jobs.length })
       try {
         const res = job.kind === 'del'
-          ? await fetch(entryUrl(job.key), { method: 'DELETE' })
-          : await fetch(entryUrl(), {
+          ? await apiFetch(entryUrl(job.key), { method: 'DELETE' })
+          : await apiFetch(entryUrl(), {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(job.entry),
           })
@@ -4261,8 +4297,8 @@ function AdminView({ server, indexName, indexes, onSelectIndex, onBackToSearch, 
     if (!indexName || !entries) return
     let cancelled = false
     const base = server.replace(/\/$/, '')
-    fetch(`${base}/admin/entries/stats?index_name=${encodeURIComponent(indexName)}`)
-      .then(r => r.ok ? r.json() : Promise.reject())
+    apiFetch(`${base}/admin/entries/stats?index_name=${encodeURIComponent(indexName)}`)
+      .then(readJson)
       .then(d => { if (!cancelled) setPageStats(d.pages || {}) })
       .catch(() => { if (!cancelled) setPageStats({}) })   // an older server, or none
     return () => { cancelled = true }
@@ -5474,12 +5510,11 @@ function TemplateWizard({ base, initial, onCancel, onDone }) {
   const compose = async () => {
     setBusy(true); setErr(''); setPreview(null)
     try {
-      const res = await fetch(`${base}/admin/query-types/compose`, {
+      const res = await apiFetch(`${base}/admin/query-types/compose`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ wizard: payload() }),
       })
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error || res.statusText)
+      const data = await readJson(res)
       setPreview(data)
     } catch (e) { setErr(e.message) } finally { setBusy(false) }
   }
@@ -5512,13 +5547,12 @@ function TemplateWizard({ base, initial, onCancel, onDone }) {
       const url = editingKey
         ? `${base}/admin/query-types/${encodeURIComponent(editingKey)}`
         : `${base}/admin/query-types`
-      const res = await fetch(url, {
+      const res = await apiFetch(url, {
         method: editingKey ? 'PUT' : 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ...meta, wizard: payload() }),
       })
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error || res.statusText)
+      await readJson(res)
       await onDone()
     } catch (e) { setErr(e.message); setBusy(false) }
   }
@@ -5863,9 +5897,8 @@ function SkillsAdmin({ server, indexes, currentIndex, onBackToSearch, onChanged,
   const load = useCallback(async () => {
     setErr('')
     try {
-      const res = await fetch(`${base}/admin/skills`)
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error || res.statusText)
+      const res = await apiFetch(`${base}/admin/skills`)
+      const data = await readJson(res)
       setSkills(data.skills || [])
     } catch (e) { setErr(e.message); setSkills([]) }
   }, [base])
@@ -5877,12 +5910,11 @@ function SkillsAdmin({ server, indexes, currentIndex, onBackToSearch, onChanged,
   }, [skills, bank])
 
   const call = async (url, method, body) => {
-    const res = await fetch(url, {
+    const res = await apiFetch(url, {
       method, headers: { 'Content-Type': 'application/json' },
       body: body ? JSON.stringify(body) : undefined,
     })
-    const data = await res.json().catch(() => ({}))
-    if (!res.ok) throw new Error(data.error || res.statusText)
+    const data = await readJson(res)
     return data
   }
 
@@ -6087,12 +6119,11 @@ function AnalysisAdmin({ server, indexes, currentIndex, onBackToSearch, onChange
   const suggest = async () => {
     setSuggesting(true); setErr('')
     try {
-      const res = await fetch(`${base}/admin/query-types/suggest`, {
+      const res = await apiFetch(`${base}/admin/query-types/suggest`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ label: form.label, description: form.description }),
       })
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error || res.statusText)
+      const data = await readJson(res)
       setForm(f => ({
         ...f,
         extract_system: data.extract_system || f.extract_system,
@@ -6114,9 +6145,8 @@ function AnalysisAdmin({ server, indexes, currentIndex, onBackToSearch, onChange
   const load = useCallback(async () => {
     setErr('')
     try {
-      const res = await fetch(`${base}/admin/query-types`)
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error || res.statusText)
+      const res = await apiFetch(`${base}/admin/query-types`)
+      const data = await readJson(res)
       setTypes((data.query_types || []).map(r => ({
         ...r,
         editable: r.editable ?? (!!r.custom && !r.builtin),
@@ -6137,8 +6167,8 @@ function AnalysisAdmin({ server, indexes, currentIndex, onBackToSearch, onChange
 
   const loadBankMap = useCallback(async () => {
     try {
-      const res = await fetch(`${base}/admin/index-query-types`)
-      const map = res.ok ? (await res.json()) : {}
+      const res = await apiFetch(`${base}/admin/index-query-types`)
+      const map = res.ok ? (await readJson(res)) : {}
       setBankMap(map)
     } catch { setBankMap({}) }
   }, [base])
@@ -6164,12 +6194,11 @@ function AnalysisAdmin({ server, indexes, currentIndex, onBackToSearch, onChange
     if (!bank || !bankPick) return
     setBusy(true); setErr(''); setBankMsg('')
     try {
-      const res = await fetch(`${base}/admin/index-query-types/${encodeURIComponent(bank)}`, {
+      const res = await apiFetch(`${base}/admin/index-query-types/${encodeURIComponent(bank)}`, {
         method: 'PUT', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ query_types: [...(bankPick || [])] }),
       })
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error || res.statusText)
+      const data = await readJson(res)
       setBankMsg(data.using_defaults
         ? 'Lagret. Banken bruker nå standardreglene for hver mal.'
         : `Lagret. Banken tilbyr ${data.query_types.length} ${data.query_types.length === 1 ? 'mal' : 'maler'}.`)
@@ -6183,12 +6212,11 @@ function AnalysisAdmin({ server, indexes, currentIndex, onBackToSearch, onChange
   const create = async () => {
     setBusy(true); setErr('')
     try {
-      const res = await fetch(`${base}/admin/query-types`, {
+      const res = await apiFetch(`${base}/admin/query-types`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(form),
       })
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error || res.statusText)
+      await readJson(res)
       setCreating(false)
       setForm({
         key: '', label: '', description: '', copy_from: '',
@@ -6201,12 +6229,11 @@ function AnalysisAdmin({ server, indexes, currentIndex, onBackToSearch, onChange
   const save = async () => {
     setBusy(true); setErr('')
     try {
-      const res = await fetch(`${base}/admin/query-types/${editing}`, {
+      const res = await apiFetch(`${base}/admin/query-types/${editing}`, {
         method: 'PUT', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(draft),
       })
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error || res.statusText)
+      await readJson(res)
       setEditing(null)
       await after()
     } catch (e) { setErr(e.message) } finally { setBusy(false) }
@@ -6217,12 +6244,11 @@ function AnalysisAdmin({ server, indexes, currentIndex, onBackToSearch, onChange
   const setBuiltin = async (row, builtin) => {
     setBusy(true); setErr('')
     try {
-      const res = await fetch(`${base}/admin/query-types/${row.key}/builtin`, {
+      const res = await apiFetch(`${base}/admin/query-types/${row.key}/builtin`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ builtin }),
       })
-      const data = await res.json().catch(() => ({}))
-      if (!res.ok) throw new Error(data.error || res.statusText)
+      await readJson(res)
       await after()
     } catch (e) { setErr(e.message) } finally { setBusy(false) }
   }
@@ -6234,9 +6260,8 @@ function AnalysisAdmin({ server, indexes, currentIndex, onBackToSearch, onChange
     if (!window.confirm(what)) return
     setBusy(true); setErr('')
     try {
-      const res = await fetch(`${base}/admin/query-types/${row.key}`, { method: 'DELETE' })
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error || res.statusText)
+      const res = await apiFetch(`${base}/admin/query-types/${row.key}`, { method: 'DELETE' })
+      await readJson(res)
       await after()
     } catch (e) { setErr(e.message) } finally { setBusy(false) }
   }
@@ -6915,13 +6940,13 @@ export default function App() {
       let user = null
       let serverBacked = false
       try {
-        const r = await fetch(`${base}/me`, { cache: 'no-store' })
-        if (r.ok) { const u = (await r.json()).user; if (u) { user = u; serverBacked = true } }
+        const r = await apiFetch(`${base}/me`, { cache: 'no-store' })
+        if (r.ok) { const u = (await readJson(r)).user; if (u) { user = u; serverBacked = true } }
       } catch { /* auth off or unreachable */ }
       if (!user) {
         try {
-          const r = await fetch('/.auth/me', { cache: 'no-store' })
-          if (r.ok) { const cp = (await r.json()).clientPrincipal; if (cp?.userDetails) user = cp.userDetails }
+          const r = await apiFetch('/.auth/me', { cache: 'no-store' })
+          if (r.ok) { const cp = (await readJson(r)).clientPrincipal; if (cp?.userDetails) user = cp.userDetails }
         } catch { /* no SWA auth */ }
       }
       if (cancelled) return
@@ -6931,9 +6956,9 @@ export default function App() {
       let list = loadHistory(user)
       if (serverBacked) {
         try {
-          const r = await fetch(`${base}/history`, { cache: 'no-store' })
+          const r = await apiFetch(`${base}/history`, { cache: 'no-store' })
           if (r.ok) {
-            const srv = (await r.json()).history
+            const srv = (await readJson(r)).history
             if (Array.isArray(srv)) { list = srv; persistHistory(srv, user) }
           }
         } catch { /* keep local cache */ }
@@ -6948,7 +6973,7 @@ export default function App() {
   const syncServer = useCallback((list) => {
     if (!serverSyncRef.current) return
     const base = server.replace(/\/$/, '')
-    fetch(`${base}/history`, {
+    apiFetch(`${base}/history`, {
       method: 'PUT', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ history: list }),
     }).catch(() => {})
@@ -7105,8 +7130,8 @@ export default function App() {
     if (!index) { setBankSkills([]); setBankSkillsFor(index); return }
     let list = []
     try {
-      const res = await fetch(`${server.replace(/\/$/, '')}/skills?index_name=${encodeURIComponent(index)}`)
-      list = res.ok ? await res.json() : []
+      const res = await apiFetch(`${server.replace(/\/$/, '')}/skills?index_name=${encodeURIComponent(index)}`)
+      list = res.ok ? await readJson(res) : []
     } catch { list = [] }
     if (selectedIndexRef.current !== index) return   // a newer bank's list is on its way
     setBankSkills(list)
@@ -7165,8 +7190,8 @@ export default function App() {
   const refreshFilters = useCallback((signal) => {
     const base = server.replace(/\/$/, '')
     const qs   = selectedIndex ? `?index_name=${encodeURIComponent(selectedIndex)}` : ''
-    return fetch(`${base}/document-store/filter-options${qs}`, signal ? { signal } : undefined)
-      .then(r => r.ok ? r.json() : Promise.reject(r.status))
+    return apiFetch(`${base}/document-store/filter-options${qs}`, signal ? { signal } : undefined)
+      .then(readJson)
       .then(({ _entries = [], ...fields }) => { setEntries(_entries); setOptions(fields); setOptionsErr('') })
       .catch(err => { if (err.name !== 'AbortError') setOptionsErr('Kunne ikke laste filtervalg fra serveren') })
   }, [server, selectedIndex])
@@ -7186,16 +7211,16 @@ export default function App() {
 
   const refreshExamples = useCallback(() => {
     const base = server.replace(/\/$/, '')
-    return fetch(`${base}/admin/example-questions`)
-      .then(r => r.ok ? r.json() : Promise.reject())
+    return apiFetch(`${base}/admin/example-questions`)
+      .then(readJson)
       .then(map => { registerExampleQuestions(map); setExamplesVersion(v => v + 1) })
       .catch(() => {})
   }, [server])
 
   const refreshQueryTypes = useCallback(() => {
     const base = server.replace(/\/$/, '')
-    return fetch(`${base}/query-types`)
-      .then(r => r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`)))
+    return apiFetch(`${base}/query-types`)
+      .then(readJson)
       .then(defs => { registerQueryTypes(defs); setQueryTypeDefs(defs); setQueryTypesErr('') })
       // Say so rather than carrying on: swallowing this used to leave
       // QUERY_TYPES holding only the innebygde maler for the whole session.
@@ -7206,8 +7231,8 @@ export default function App() {
   // can decide which types a (newly created) index actually exposes.
   const refreshIndexQueryTypes = useCallback(() => {
     const base = server.replace(/\/$/, '')
-    return fetch(`${base}/admin/index-query-types`)
-      .then(r => r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`)))
+    return apiFetch(`${base}/admin/index-query-types`)
+      .then(readJson)
       .then(map => {
         const m = map && typeof map === 'object' ? map : {}
         setIndexQueryTypes(m); setQueryTypesErr('')
@@ -7226,8 +7251,8 @@ export default function App() {
     // The analysetype is no longer restored here: it needs the malkatalog as
     // well, and these calls land in whatever order the network gives them.
     // The effect above does it once both are in.
-    fetch(`${base}/indexes`)
-      .then(r => r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`)))
+    apiFetch(`${base}/indexes`)
+      .then(readJson)
       .then(list => {
         setIndexes(list)
         if (list.length && !selectedIndexRef.current) {
@@ -7244,8 +7269,8 @@ export default function App() {
     refreshQueryTypes()
     refreshExamples()
     // Without labels every bank shows its key, so a failure here is cosmetic.
-    fetch(`${base}/bank-labels`)
-      .then(r => r.ok ? r.json() : Promise.reject())
+    apiFetch(`${base}/bank-labels`)
+      .then(readJson)
       .then(map => setBankLabels(map && typeof map === 'object' ? map : {}))
       .catch(() => {})
   }, [server, refreshQueryTypes, refreshIndexQueryTypes, refreshExamples])
@@ -7265,8 +7290,9 @@ export default function App() {
     let timer = null
     const poll = async () => {
       try {
-        const r = await fetch(`${base}/health`, { cache: 'no-store' })
-        const d = await r.json()
+        const r = await apiFetch(`${base}/health`, { cache: 'no-store' })
+        // A loading server answers 503 with the same JSON body.
+        const d = await readJson(r).catch(e => { if (e.data) return e.data; throw e })
         if (cancelled) return
         const ready = !!d.ready
         setHealth({
@@ -7360,7 +7386,7 @@ export default function App() {
     }
     if (jobId) {
       try {
-        await fetch(`${server.replace(/\/$/, '')}/aggregate/cancel/${jobId}`, { method: 'POST' })
+        await apiFetch(`${server.replace(/\/$/, '')}/aggregate/cancel/${jobId}`, { method: 'POST' })
       } catch { /* ignore */ }
     }
     setStatus('Avbryter…')
@@ -7413,16 +7439,12 @@ export default function App() {
         documents_visited: 0, documents_with_findings: 0,
       }, ...prev])
 
-      const res = await fetch(`${server.replace(/\/$/, '')}/aggregate/stream`, {
+      const res = await apiFetch(`${server.replace(/\/$/, '')}/aggregate/stream`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
         signal: controller.signal,
       })
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}))
-        throw new Error(err.error || res.statusText)
-      }
-      const { job_id } = await res.json()
+      const { job_id } = await readJson(res)
       cancelRef.current.jobId = job_id
 
       const patch = (p) => setResults(prev => prev.map(r => r._id === placeholderId ? { ...r, ...p } : r))
@@ -7436,20 +7458,19 @@ export default function App() {
         if (cancelRef.current.cancelled && failures) throw new DOMException('Avbrutt', 'AbortError')
         let poll
         try {
-          const pollRes = await fetch(`${server.replace(/\/$/, '')}/aggregate/stream/${job_id}?last=${last}`)
+          const pollRes = await apiFetch(`${server.replace(/\/$/, '')}/aggregate/stream/${job_id}?last=${last}`)
           // The job store lives in server memory: a 404 means it is gone
           // (restart, or expired) and retrying cannot bring it back.
           if (pollRes.status === 404) {
             throw new PollFailed('Analysejobben finnes ikke lenger på serveren (serveren kan ha startet på nytt). Start analysen på nytt.')
           }
-          if (!pollRes.ok) throw new Error(`HTTP ${pollRes.status}`)
-          poll = await pollRes.json()
+          poll = await readJson(pollRes)
         } catch (e) {
           if (e instanceof PollFailed) throw e
           // A 502/504 from the front end or a dropped connection is often
           // momentary while the job keeps running — retry a few times.
           if (failures >= POLL_RETRY_DELAYS.length) {
-            throw new PollFailed(`Nettverksfeil: mistet kontakten med serveren under analysen (${e.message}).`)
+            throw new PollFailed(`Nettverksfeil: mistet kontakten med serveren under analysen (${e.message})`)
           }
           failures++
           continue
@@ -7508,7 +7529,7 @@ export default function App() {
         setStatus('Avbrutt av bruker')
         setResults(prev => prev.map(r => r._loading ? { ...r, _loading: false, _cancelled: true } : r))
       } else {
-        const message = e instanceof PollFailed ? e.message : `Nettverksfeil: ${e.message}`
+        const message = e instanceof PollFailed || e instanceof ApiError ? e.message : `Nettverksfeil: ${e.message}`
         setStatusErr(true)
         setStatus(message)
         setResults(prev => prev.map(r => r._loading ? { ...r, _loading: false, _error: message } : r))
@@ -7577,12 +7598,11 @@ export default function App() {
         body.filters = Object.fromEntries(Object.entries(filters).map(([k, vals]) => [k, vals.join(';')]))
       }
       if (priorTurns.length) body.history = priorTurns.map(t => ({ question: t.question, answer: t.answer }))
-      const res = await fetch(`${server.replace(/\/$/, '')}/skill/query`, {
+      const res = await apiFetch(`${server.replace(/\/$/, '')}/skill/query`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body), signal: controller.signal,
       })
-      const data = await res.json().catch(() => ({}))
-      if (!res.ok) throw new Error(data.message || data.error || res.statusText)
+      const data = await readJson(res)
       const result = { ...head, ...data, _loading: false }
       patch(result)
       setStatus(`${(data.sources || []).length} tekstbiter fra banken`)

@@ -66,6 +66,15 @@ describe('skills', () => {
     expect(window.localStorage.getItem('digiung_lab.history')).toBeNull()
   })
 
+  it('an unreachable server gives a Norwegian message, not "Failed to fetch" (M1)', async () => {
+    server.use(http.post(api('/skill/query'), () => HttpResponse.error()))
+    const { user } = await renderApp()
+    await user.click(await screen.findByRole('button', { name: /^Oppsummering/ }))
+    await user.type(screen.getByLabelText('Spørsmål til dokumentene'), 'Hva med skjermtid?{Enter}')
+    expect(await screen.findByText(/^Feil: Får ikke kontakt med serveren/)).toBeInTheDocument()
+    expect(screen.queryByText(/Failed to fetch/)).not.toBeInTheDocument()
+  })
+
   it('in samtalemodus a follow-up sends the earlier turns as history', async () => {
     const bodies = []
     server.use(http.post(api('/skill/query'), async ({ request }) => {

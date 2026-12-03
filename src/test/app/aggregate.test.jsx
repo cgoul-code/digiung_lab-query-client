@@ -124,14 +124,26 @@ describe('aggregate analysis', () => {
     expect(screen.queryByText('kjører…')).not.toBeInTheDocument()
   })
 
-  it('current behaviour: a 503 on start shows the raw error code, not the server message (audit M1)', async () => {
+  it('a 503 on start shows the server\'s own Norwegian message (M1)', async () => {
     server.use(http.post(api('/aggregate/stream'), () => HttpResponse.json({
       error: 'server_not_ready', ready: false, status: 'loading', message: 'Laster dokumentbanker…',
     }, { status: 503 })))
     const { user } = await renderApp()
     await waitFor(() => expect(screen.getByRole('button', { name: 'Analyser' })).toBeEnabled())
     await user.click(screen.getByRole('button', { name: 'Analyser' }))
-    expect(await screen.findAllByText('Nettverksfeil: server_not_ready')).not.toHaveLength(0)
+    expect(await screen.findAllByText('Laster dokumentbanker…')).not.toHaveLength(0)
+    expect(screen.queryByText(/server_not_ready/)).not.toBeInTheDocument()
+  })
+
+  it('an HTML 502 from the front end shows a readable message, not a JSON parse error (M1)', async () => {
+    server.use(http.post(api('/aggregate/stream'), () => new HttpResponse('<html><body>502 Bad Gateway</body></html>', {
+      status: 502, headers: { 'Content-Type': 'text/html' },
+    })))
+    const { user } = await renderApp()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Analyser' })).toBeEnabled())
+    await user.click(screen.getByRole('button', { name: 'Analyser' }))
+    expect(await screen.findAllByText(/Serveren svarer ikke akkurat nå \(feil 502\)/)).not.toHaveLength(0)
+    expect(screen.queryByText(/Unexpected token|JSON/)).not.toBeInTheDocument()
   })
 
   it('a network error while polling is retried, then ends the run with an error on the card (H2)', async () => {
