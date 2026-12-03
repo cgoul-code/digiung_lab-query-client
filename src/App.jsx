@@ -24,9 +24,7 @@ import { BankLabelsContext, useBankName } from './app/contexts.js'
 import { TopBar } from './app/TopBar.jsx'
 import { AdminDrawer } from './components/AdminDrawer.jsx'
 import { AutoTextarea } from './components/AutoTextarea.jsx'
-import {
-  BubbleIcon, ChevronLeftIcon, ChevronRightIcon, ThreadIcon, TrashIcon, UserIcon,
-} from './components/icons.jsx'
+import { BubbleIcon, TrashIcon } from './components/icons.jsx'
 import { InfoButton } from './components/InfoButton.jsx'
 import { ListLoading } from './components/ListLoading.jsx'
 import { LoadingDots } from './components/LoadingDots.jsx'
@@ -40,6 +38,7 @@ import {
   ANCHOR, DEFAULT_AGG_OPPDRAG, RISK_EXAMPLE, STRIPE_COLORS, WIZARD_STEPS,
 } from './content/templateWizard.js'
 import { adoptWizard } from './features/admin-templates/wizardModel.js'
+import { ConversationSidebar } from './features/history/ConversationSidebar.jsx'
 import { EmptyState } from './features/query/EmptyState.jsx'
 import { HealthBanner } from './features/query/HealthBanner.jsx'
 import { PromptsViewer } from './features/query/PromptsViewer.jsx'
@@ -54,8 +53,8 @@ import { ResultsList } from './features/results/ResultsList.jsx'
 import { downloadEntriesCsv } from './lib/csv.js'
 import { downloadText } from './lib/download.js'
 import { classifyPick, titleFromFilename } from './lib/files.js'
-import { formatBytes, formatEta, relTime } from './lib/format.js'
-import { conversationTitle, loadHistory, persistHistory } from './lib/history.js'
+import { formatBytes, formatEta } from './lib/format.js'
+import { loadHistory, persistHistory } from './lib/history.js'
 import { bankKeyFromLabel, entryKey, entrySource, uniqueKey } from './lib/keys.js'
 import { BLANK_VALUE, listFilterMatch } from './lib/listFilter.js'
 import { skillToMarkdown } from './lib/markdownExport.js'
@@ -2580,9 +2579,6 @@ function SettingsModal({ open, onClose, server, onServerChange, themeName, onThe
   )
 }
 
-// ── App ───────────────────────────────────────────────────────────────────────
-const SIDEBAR_TOP = 61  // height of the sticky top bar
-
 function WizardArea({ value, onChange, placeholder, minHeight = 70 }) {
   return (
     <AutoTextarea
@@ -4010,120 +4006,6 @@ function AnalysisAdmin({ server, indexes, currentIndex, onBackToSearch, onChange
         )}
       </Modal>
     </div>
-  )
-}
-
-// `locked` while a run is active: opening an entry then would replace the
-// run's placeholder card and orphan its result (audit H8).
-function ConversationSidebar({ open, onToggle, history, activeId, onSelect, onDelete, onClear, user, locked }) {
-  const frame = {
-    position: 'sticky', top: SIDEBAR_TOP, alignSelf: 'flex-start',
-    height: `calc(100vh - ${SIDEBAR_TOP}px)`,
-    borderRight: `1px solid ${C.border}`, background: C.surface,
-    display: 'flex', flexDirection: 'column', flexShrink: 0,
-  }
-
-  if (!open) {
-    return (
-      <div style={{ ...frame, width: 40, alignItems: 'center', padding: '10px 0' }}>
-        <button onClick={onToggle} title="Vis samtalelogg" style={{
-          border: `1px solid ${C.border}`, background: C.bg, color: C.textMute,
-          borderRadius: 8, width: 28, height: 28, cursor: 'pointer', fontSize: 15, lineHeight: 1,
-        }}><ChevronRightIcon /></button>
-        <div style={{
-          writingMode: 'vertical-rl', marginTop: 12, fontSize: 11, letterSpacing: '.08em',
-          textTransform: 'uppercase', color: C.textFaint, userSelect: 'none',
-        }}>Samtalelogg{history.length ? ` · ${history.length}` : ''}</div>
-      </div>
-    )
-  }
-
-  return (
-    <aside style={{ ...frame, width: 280, overflow: 'hidden' }}>
-      <div style={{
-        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-        padding: '10px 12px', borderBottom: `1px solid ${C.border}`,
-      }}>
-        <div style={{ minWidth: 0 }}>
-          <div style={{ fontSize: 13, fontWeight: 600, color: C.text }}>Samtalelogg</div>
-          <div style={{ fontSize: 11, color: C.textFaint, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 210 }}
-            title={user ? `Logget inn som ${user} — loggen følger deg på tvers av enheter` : 'Ikke innlogget — loggen lagres kun i denne nettleseren'}>
-            {user
-                ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><UserIcon size={14} />{user}</span>
-                : 'Kun denne nettleseren'}
-          </div>
-        </div>
-        <button onClick={onToggle} title="Skjul panel" style={{
-          border: `1px solid ${C.border}`, background: C.bg, color: C.textMute,
-          borderRadius: 8, width: 28, height: 28, cursor: 'pointer', fontSize: 15, lineHeight: 1,
-        }}><ChevronLeftIcon /></button>
-      </div>
-
-      {locked && history.length > 0 && (
-        <div style={{ fontSize: 11.5, color: C.textMute, padding: '6px 12px 0' }}>
-          Loggen er låst mens analysen kjører.
-        </div>
-      )}
-      <div style={{ flex: 1, overflowY: 'auto', padding: '8px', ...lockedWhile(locked) }}
-        inert={locked || undefined} aria-disabled={locked || undefined}>
-        {history.length === 0 ? (
-          <div style={{ fontSize: 12, color: C.textFaint, padding: '12px 8px', lineHeight: 1.5 }}>
-            Ingen samtaler ennå. Søk eller kjør en analyse, så dukker den opp her.
-          </div>
-        ) : history.map(entry => {
-          const active = entry.id === activeId
-          return (
-            <div key={entry.id} onClick={() => { if (!locked) onSelect(entry) }} title={conversationTitle(entry)}
-              style={{
-                position: 'relative', padding: '8px 26px 8px 10px', marginBottom: 4,
-                borderRadius: 8, cursor: 'pointer',
-                background: active ? C.accentBg : 'transparent',
-                border: `1px solid ${active ? C.accent : 'transparent'}`,
-              }}
-              onMouseEnter={e => { if (!active) e.currentTarget.style.background = C.bg }}
-              onMouseLeave={e => { if (!active) e.currentTarget.style.background = 'transparent' }}>
-              <div style={{
-                fontSize: 13, color: active ? C.accent : C.text, fontWeight: active ? 600 : 500,
-                lineHeight: 1.35, overflow: 'hidden', textOverflow: 'ellipsis',
-                display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical',
-              }}>{conversationTitle(entry)}</div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 4, fontSize: 11, color: C.textFaint }}>
-                <span style={{
-                  padding: '1px 6px', borderRadius: 99, background: C.bg, border: `1px solid ${C.border}`,
-                  maxWidth: 110, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-                }}>{entry.index || '—'}</span>
-                {entry.result?._type === 'skill_session' && (
-                  <span title="Samtale med oppfølgingsspørsmål" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                        <ThreadIcon size={13} />{entry.turns || entry.result.turns?.length || 1}</span>
-                )}
-                <span>{relTime(entry.ts)}</span>
-              </div>
-              <button disabled={locked} onClick={e => {
-                e.stopPropagation()
-                if (window.confirm(`Slette «${conversationTitle(entry)}» fra samtaleloggen? Dette kan ikke angres.`)) onDelete(entry.id)
-              }} title="Slett samtale"
-                style={{
-                  position: 'absolute', top: 6, right: 6, width: 18, height: 18, padding: 0,
-                  border: 'none', background: 'transparent', color: C.textFaint,
-                  cursor: 'pointer', fontSize: 15, lineHeight: 1, borderRadius: 4,
-                }}
-                onMouseEnter={e => { e.currentTarget.style.color = C.danger }}
-                onMouseLeave={e => { e.currentTarget.style.color = C.textFaint }}>×</button>
-            </div>
-          )
-        })}
-      </div>
-
-      {history.length > 0 && (
-        <div style={{ borderTop: `1px solid ${C.border}`, padding: '8px 12px' }}>
-          <button onClick={onClear} disabled={locked} style={{
-            width: '100%', padding: '7px 10px', borderRadius: 8, ...lockedWhile(locked),
-            border: `1px solid ${C.border}`, background: C.bg, color: C.danger,
-            cursor: 'pointer', fontSize: 12, fontWeight: 600, fontFamily: 'inherit',
-          }}>Tøm hele loggen</button>
-        </div>
-      )}
-    </aside>
   )
 }
 
