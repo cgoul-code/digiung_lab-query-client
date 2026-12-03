@@ -4,8 +4,8 @@
 // Response, for the caller to read with readJson().
 import { apiFetch } from './client.js'
 
-export function fetchHealth(base) {
-  return apiFetch(`${base}/health`, { cache: 'no-store' })
+export function fetchHealth(base, signal) {
+  return apiFetch(`${base}/health`, { cache: 'no-store', signal })
 }
 
 export function fetchIndexes(base) {

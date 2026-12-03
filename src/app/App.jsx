@@ -51,12 +51,15 @@ export function App() {
     saveConversation, deleteConversation, clearHistory,
   } = useHistoryLog(server)
   const { health, healthRef } = useHealth(server)
+  // No answer from the server at all: the health banner says so, and nothing
+  // the server would have supplied is shown in the meantime.
+  const offline = health.state === 'unreachable'
   const {
     indexes, setIndexes, indexesRef, bankLabels, setBankLabels,
     selectedIndex, setSelectedIndex, selectedIndexRef,
     queryTypeDefs, queryTypesErr, indexesErr, availableQueryTypes,
     refreshExamples, refreshQueryTypes, refreshIndexQueryTypes,
-  } = useCatalog(server)
+  } = useCatalog(server, !offline)
   const [queryType, setQueryType] = useQueryType(availableQueryTypes)
   const { bankSkills, bankSkillsFor, refreshBankSkills } = useBankSkills(server, selectedIndex, selectedIndexRef)
   const [activeSkill, setActiveSkill] = useState('')
@@ -270,7 +273,7 @@ export function App() {
         <div style={{ flex: 1, minWidth: 0 }}>
       <div style={{ maxWidth: 1440, margin: '0 auto', padding: '32px 32px 64px' }}>
 
-        {indexesErr && (
+        {indexesErr && !offline && (
           <div role="alert" style={{
             ...card, padding: '0.9rem 1.25rem', marginBottom: 16,
             border: `1px solid ${C.danger}`, background: C.dangerBg, color: C.danger, fontSize: 13.5,
@@ -282,7 +285,7 @@ export function App() {
         {/* Index-load readiness banner — querying is blocked until ready */}
         <HealthBanner health={health} />
         {/* Analysetype */}
-        <div style={{ marginBottom: 16, ...lockedWhile(loading) }} inert={loading || undefined} aria-disabled={loading || undefined}>
+        {!offline && <div style={{ marginBottom: 16, ...lockedWhile(loading) }} inert={loading || undefined} aria-disabled={loading || undefined}>
           <TemplateTiles
             availableQueryTypes={availableQueryTypes}
             queryTypesErr={queryTypesErr}
@@ -310,7 +313,7 @@ export function App() {
             includeAggregate={includeAggregate}
             setIncludeAggregate={setIncludeAggregate}
           />
-        </div>
+        </div>}
 
         {/* Search input — large, prominent */}
         <div style={{ ...card, padding: '1rem 1.25rem', marginBottom: 14 }}>
@@ -348,7 +351,7 @@ export function App() {
               locked while one is active. */}
           <RunSettingsDrawers
             loading={loading}
-            optionsErr={optionsErr}
+            optionsErr={offline ? '' : optionsErr}
             filtersOpen={filtersOpen}
             draft={draft}
             handleDraftChange={handleDraftChange}
@@ -375,7 +378,7 @@ export function App() {
         </div>
 
         {/* Results */}
-        {results.length === 0 && !loading && (
+        {results.length === 0 && !loading && !offline && (
           <EmptyState indexName={selectedIndex} onPick={q => runQuery(q)} />
         )}
         {/* Clears the sticky top bar when a run scrolls here. */}

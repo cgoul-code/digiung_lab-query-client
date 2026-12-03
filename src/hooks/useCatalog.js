@@ -9,7 +9,11 @@ import { INDEX_STORAGE_KEY } from '../lib/storage.js'
 // What the server offers: the banks and their labels, the analysemaler and
 // which ones each bank offers, and the example questions — plus the selected
 // bank, restored from the last visit.
-export function useCatalog(server) {
+//
+// `online` is false while the server cannot be reached at all. Nothing is
+// fetched then, and nothing from an earlier server is shown; when it is
+// reachable again the catalogue is loaded afresh.
+export function useCatalog(server, online = true) {
   const [indexes, setIndexes]           = useState([])
   const indexesRef                      = useRef(indexes)
   // eslint-disable-next-line react-hooks/refs -- mirror for callbacks, written during render as App always did
@@ -31,6 +35,17 @@ export function useCatalog(server) {
   const [indexesErr, setIndexesErr] = useState('')
   // Bumped when the stored questions change, so the empty state re-renders.
   const [, setExamplesVersion] = useState(0)
+
+  // A new server starts from nothing: the old one's banks and templates must
+  // not stay on screen as if the new one had them. Reset during render, as
+  // the server prop changes, rather than in an effect a render too late.
+  const [catalogServer, setCatalogServer] = useState(server)
+  if (catalogServer !== server) {
+    setCatalogServer(server)
+    setIndexes([]); setBankLabels({}); setIndexQueryTypes(null); setQueryTypeDefs(null)
+    setCatalogErr(''); setBankPinsErr(''); setIndexesErr('')
+    setSelectedIndex('')
+  }
 
   // Only the analysetyper the selected dokumentbank offers - null while we
   // still lack the pieces to say. Both calls must be in: queryTypesForIndex
@@ -84,7 +99,9 @@ export function useCatalog(server) {
   }, [server])
 
   useEffect(() => {
+    if (!online) return
     const base = server.replace(/\/$/, '')
+    selectedIndexRef.current = ''
     // The analysetype is no longer restored here: it needs the malkatalog as
     // well, and these calls land in whatever order the network gives them.
     // The effect above does it once both are in.
@@ -111,7 +128,7 @@ export function useCatalog(server) {
       .then(readJson)
       .then(map => setBankLabels(map && typeof map === 'object' ? map : {}))
       .catch(() => {})
-  }, [server, refreshQueryTypes, refreshIndexQueryTypes, refreshExamples])
+  }, [server, online, refreshQueryTypes, refreshIndexQueryTypes, refreshExamples])
 
   // Remember the selected index across sessions (mirrors theme persistence).
   useEffect(() => {
@@ -121,7 +138,7 @@ export function useCatalog(server) {
   }, [selectedIndex])
 
   return {
-    indexes, setIndexes, indexesRef, bankLabels, setBankLabels,
+    indexes: online ? indexes : [], setIndexes, indexesRef, bankLabels, setBankLabels,
     selectedIndex, setSelectedIndex, selectedIndexRef,
     queryTypeDefs, queryTypesErr, indexesErr, availableQueryTypes,
     refreshExamples, refreshQueryTypes, refreshIndexQueryTypes,

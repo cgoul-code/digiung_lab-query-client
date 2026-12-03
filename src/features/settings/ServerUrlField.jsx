@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { fetchHealth } from '../../api/catalog.js'
 import { webserverEndPoint } from '../../api/config.js'
 import { isHttpUrl } from '../../lib/url.js'
 import { btn } from '../../theme/styles.js'
@@ -7,9 +8,42 @@ import { C } from '../../theme/theme.js'
 // Every server change reruns the whole bootstrap, so the field keeps a draft
 // and only hands over a complete http(s) URL once typing has paused (audit M4).
 const SERVER_URL_DEBOUNCE_MS = 600
+const TEST_TIMEOUT_MS = 8000
+
+// «Test tilkobling»: one /health call to the address in the field, with how
+// long it took. A 503 is a server that answers but is still loading its banks.
+async function testServer(base) {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), TEST_TIMEOUT_MS)
+  const start = performance.now()
+  const ms = () => Math.round(performance.now() - start)
+  try {
+    const res = await fetchHealth(base, controller.signal)
+    const took = ms()
+    if (!res.ok && res.status !== 503) return { ok: false, text: `Feil – serveren svarte med feil ${res.status} (${took} ms)` }
+    let loading = false
+    try { loading = !(await res.json()).ready } catch { /* not the health JSON */ }
+    return { ok: true, text: `OK – svarte på ${took} ms${loading ? ', laster fortsatt dokumentbankene' : ''}` }
+  } catch (e) {
+    return {
+      ok: false,
+      text: e.name === 'AbortError'
+        ? `Feil – ingen svar etter ${ms()} ms`
+        : `Feil – fikk ikke kontakt med ${base} (${ms()} ms)`,
+    }
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 export function ServerUrlField({ server, onServerChange }) {
   const [draft, setDraft] = useState(server)
   const valid = isHttpUrl(draft.trim())
+  const [check, setCheck] = useState(null)   // null | 'busy' | { ok, text }
+  const runCheck = async () => {
+    setCheck('busy')
+    setCheck(await testServer(draft.trim().replace(/\/$/, '')))
+  }
   useEffect(() => {
     const value = draft.trim()
     if (value === server || !isHttpUrl(value)) return
@@ -26,7 +60,7 @@ export function ServerUrlField({ server, onServerChange }) {
   }, [])
   return (
     <>
-      <input value={draft} onChange={e => setDraft(e.target.value)}
+      <input value={draft} onChange={e => { setDraft(e.target.value); setCheck(null) }}
         aria-label="Server-URL" aria-invalid={!valid || undefined}
         style={{ width: '100%', padding: '8px 12px', border: `1px solid ${valid ? C.border : C.danger}`, borderRadius: 8, fontSize: 13, boxSizing: 'border-box', fontFamily: 'monospace', background: C.surface, color: C.text }} />
       <div style={{ fontSize: 12, marginTop: 6, color: valid ? C.textFaint : C.danger }}>
@@ -34,12 +68,21 @@ export function ServerUrlField({ server, onServerChange }) {
           ? 'Tas i bruk når du slutter å skrive, og huskes i denne nettleseren.'
           : 'Skriv en full adresse som begynner med http:// eller https://, med et fullt vertsnavn (f.eks. server.example.no) eller localhost.'}
       </div>
-      <button type="button"
-        onClick={() => { setDraft(webserverEndPoint); onServerChange(webserverEndPoint) }}
-        disabled={server === webserverEndPoint && draft.trim() === webserverEndPoint}
-        style={{ ...btn.ghost, marginTop: 10 }}>
-        Tilbakestill til standard
-      </button>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginTop: 10 }}>
+        <button type="button" onClick={runCheck} disabled={!valid || check === 'busy'} style={btn.ghost}>
+          {check === 'busy' ? 'Tester…' : 'Test tilkobling'}
+        </button>
+        <button type="button"
+          onClick={() => { setDraft(webserverEndPoint); setCheck(null); onServerChange(webserverEndPoint) }}
+          disabled={server === webserverEndPoint && draft.trim() === webserverEndPoint}
+          style={btn.ghost}>
+          Tilbakestill til standard
+        </button>
+      </div>
+      <div role="status" style={{ fontSize: 12.5, marginTop: 8, fontWeight: 500, minHeight: '1.2em',
+        color: check?.ok ? C.success : C.danger }}>
+        {check && check !== 'busy' ? check.text : ''}
+      </div>
     </>
   )
 }

@@ -32,17 +32,24 @@ export function useHealth(server) {
           failed:   d.failed || {},
         })
         if (!ready) timer = setTimeout(poll, 2500)
-      } catch {
+      } catch (e) {
         if (cancelled) return
-        // Unreachable almost always means the server is still cold-starting and
-        // loading its document banks — an Azure App Service instance spun up after
-        // idle can take a couple of minutes. Treat it as "starting up" (not a hard
-        // error) and keep polling; it recovers on its own.
-        setHealth({
-          state: 'connecting',
-          message: 'Serveren starter opp og laster dokumentbankene. Etter en periode uten bruk kan oppstart ta opptil et par minutter. Prøver automatisk igjen…',
-          loaded: [], expected: [], failed: {},
-        })
+        // A 502/504 is the front end of a server that is still cold-starting —
+        // an Azure App Service instance spun up after idle can take a couple of
+        // minutes. No answer at all (status 0) is a wrong address or a server
+        // that is down: say that, once, instead of «starting up». Either way
+        // keep polling, so a recovery is picked up.
+        setHealth(e?.status === 0
+          ? {
+              state: 'unreachable',
+              message: `Får ikke kontakt med serveren på ${base}. Sjekk adressen under Innstillinger → Server-URL. Prøver automatisk igjen…`,
+              loaded: [], expected: [], failed: {},
+            }
+          : {
+              state: 'connecting',
+              message: 'Serveren starter opp og laster dokumentbankene. Etter en periode uten bruk kan oppstart ta opptil et par minutter. Prøver automatisk igjen…',
+              loaded: [], expected: [], failed: {},
+            })
         timer = setTimeout(poll, 4000)
       }
     }

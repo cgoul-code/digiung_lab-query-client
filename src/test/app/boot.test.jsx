@@ -127,8 +127,10 @@ describe('boot', () => {
     const input = screen.getByDisplayValue(fx.API_BASE)
     // One change event, as a paste would.
     fireEvent.change(input, { target: { value: other } })
-    await waitFor(() => expect(within(bankSelect).getByRole('option', { name: 'annen_bank' })).toBeInTheDocument())
-    expect(within(bankSelect).queryByRole('option', { name: 'Velferd og NAV' })).not.toBeInTheDocument()
+    // The old server's banks are cleared first, so the selector is a new one.
+    const newSelect = await screen.findByDisplayValue('annen_bank')
+    expect(newSelect).not.toBe(bankSelect)
+    expect(within(newSelect).queryByRole('option', { name: 'Velferd og NAV' })).not.toBeInTheDocument()
   })
 
   // Audit M4: every keystroke re-ran the bootstrap against partial hosts
@@ -150,13 +152,13 @@ describe('boot', () => {
       http.get(`${other}/document-store/filter-options`, () => HttpResponse.json({ _entries: [] })),
     )
     try {
-      const { user, bankSelect, unmount } = await renderApp()
+      const { user, unmount } = await renderApp()
       await user.click(screen.getByRole('button', { name: 'Innstillinger' }))
       await user.click(screen.getByRole('button', { name: /^Server-URL/ }))
       const input = screen.getByRole('textbox', { name: 'Server-URL' })
       await user.clear(input)
       await user.type(input, other)
-      await waitFor(() => expect(within(bankSelect).getByRole('option', { name: 'annen_bank' })).toBeInTheDocument())
+      await screen.findByDisplayValue('annen_bank')
       // (the SPA's own origin is asked for /.auth/me)
       expect([...hosts].filter(h => h !== window.location.host).sort()).toEqual(['api.test', 'other.test'])
       expect(window.localStorage.getItem('digiung_lab.server')).toBe(other)

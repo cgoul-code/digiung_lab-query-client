@@ -1,19 +1,22 @@
 import { C, card } from '../../theme/theme.js'
 
 // Shown until every dokumentbank is loaded on the server: analysis is blocked
-// until then.
+// until then. An unreachable server is the one message on screen; the rest of
+// the page hides what it would have loaded.
 export function HealthBanner({ health }) {
+  const bad = health.state === 'error' || health.state === 'unreachable'
   return (
     <>
       {health.state !== 'ready' && (
-        <div style={{
+        <div role={bad ? 'alert' : 'status'} style={{
           ...card, padding: '0.9rem 1.25rem', marginBottom: 16,
-          border: `1px solid ${health.state === 'error' ? C.danger : C.borderHi}`,
-          background: health.state === 'error' ? C.dangerBg : C.accentBg,
+          border: `1px solid ${bad ? C.danger : C.borderHi}`,
+          background: bad ? C.dangerBg : C.accentBg,
         }}>
           <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 4,
-            color: health.state === 'error' ? C.danger : C.text }}>
+            color: bad ? C.danger : C.text }}>
             {health.state === 'error' ? 'Serveren er ikke klar'
+              : health.state === 'unreachable' ? 'Får ikke kontakt med serveren'
               : health.state === 'connecting' ? 'Serveren starter opp…'
               : 'Laster inn dokumentbanker…'}
           </div>
