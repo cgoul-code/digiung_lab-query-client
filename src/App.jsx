@@ -25,6 +25,9 @@ import {
   THEME_STORAGE_KEY,
 } from './lib/storage.js'
 import { isHttpUrl, safeHref } from './lib/url.js'
+import { btn, inp, lockedWhile, ui } from './theme/styles.js'
+import { applyTheme, C, card, figure, metaLabel } from './theme/theme.js'
+import { DEFAULT_THEME, THEME_LIST, THEMES } from './theme/themes.js'
 
 function LoadingDots() {
   const [dots, setDots] = useState(1)
@@ -130,80 +133,11 @@ function examplesFor(indexName) {
   if (Array.isArray(stored) && stored.length) return stored
   return EXAMPLE_QUESTIONS[indexName] || EXAMPLE_QUESTIONS._default
 }
-
-// ── Themes ────────────────────────────────────────────────────────────────────
-// Each theme provides the same keys as C. Inspired by chatbot-client-HEI20-v2.
-// One neutral ramp carries every surface. A theme changes the accent and
-// whether the ramp is light or dark, nothing else: a page that reads as
-// lavender or peach is a colour wash, and nobody can work in one for an hour.
-// The world shows in the accent, the figures and the sources.
-const INK_LIGHT = {
-  bg: '#F5F7FA', surface: '#FFFFFF', raised: '#ECEFF4',
-  border: 'rgba(17,24,39,0.08)', borderHi: 'rgba(17,24,39,0.16)',
-  text: '#111827', textMute: '#4B5565', textFaint: '#6B7487',
-  success: '#16A34A', successBg: '#F0FDF4',
-  warn: '#B45309', warnBg: '#FEF6E7',
-  danger: '#DC2626', dangerBg: '#FEF2F2',
-  onAccent: '#FFFFFF',
-  headerBg: 'rgba(248,250,252,0.85)',
-}
-const INK_DARK = {
-  bg: '#0B0D14', surface: '#11141C', raised: '#1A1E28',
-  border: 'rgba(238,240,245,0.08)', borderHi: 'rgba(238,240,245,0.16)',
-  text: '#EEF0F5', textMute: '#A3A9B8', textFaint: '#7A8296',
-  success: '#4CC38A', successBg: '#0E2A1E',
-  warn: '#FBBF24', warnBg: '#2A1F08',
-  danger: '#E5484D', dangerBg: '#2A1012',
-  onAccent: '#0B0D14',
-  headerBg: 'rgba(11,13,20,0.85)',
-}
-// Every accent clears 4.5:1 against the text that sits on it.
-const THEMES = {
-  slate:    { label: 'Lys',      swatch: '#02636C', ...INK_LIGHT, accent: '#02636C', accentBg: '#ECF3F4', accentSoft: '#D5E6E8' },
-  dark:     { label: 'Mørk',     swatch: '#5FBDC4', ...INK_DARK,  accent: '#5FBDC4', accentBg: '#0E2B2F', accentSoft: '#13383D' },
-  sea:      { label: 'Kobolt',   swatch: '#1D4ED8', ...INK_LIGHT, accent: '#1D4ED8', accentBg: '#EEF2FF', accentSoft: '#DBE4FE' },
-  lavender: { label: 'Indigo',   swatch: '#5B4B9A', ...INK_LIGHT, accent: '#5B4B9A', accentBg: '#F1EFF8', accentSoft: '#E0DBF0' },
-  peach:    { label: 'Tegl',     swatch: '#A2552A', ...INK_LIGHT, accent: '#A2552A', accentBg: '#FBF0E9', accentSoft: '#F4DCCB' },
-}
-const THEME_LIST = Object.entries(THEMES).map(([key, t]) => ({ key, ...t }))
-const DEFAULT_THEME = 'slate'
 function conversationTitle(entry) {
   if (entry.question && entry.question.trim()) return entry.question.trim()
   const qt = QUERY_TYPES.find(q => q.key === entry.queryType)
   if (qt) return qt.label
   return 'Analyse'
-}
-
-// Mutable palette objects — components reference these by name and read fresh
-// values on every render, so mutating in place updates the whole UI on theme switch.
-const C = { ...THEMES[DEFAULT_THEME] }
-const card = {
-  background: C.surface,
-  borderRadius: 12,
-  border: `1px solid ${C.border}`,
-  boxShadow: '0 1px 2px rgba(0,0,0,0.05)',
-}
-// A section label is a word, not shouting. Hierarchy comes from size and
-// colour, so there is no uppercase and no tracking.
-const metaLabel = {
-  fontSize: 12, fontWeight: 500, color: C.textMute, letterSpacing: 0,
-}
-// Figures line up in a column and never jump as they tick.
-const MONO = '"IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace'
-const figure = { fontFamily: MONO, fontVariantNumeric: 'tabular-nums' }
-
-function applyTheme(name) {
-  const t = THEMES[name] || THEMES[DEFAULT_THEME]
-  Object.assign(C, t)
-  Object.assign(card, {
-    background: C.surface,
-    border: `1px solid ${C.border}`,
-  })
-  Object.assign(metaLabel, { color: C.textMute })
-  if (typeof document !== 'undefined') {
-    document.body.style.background = C.bg
-    document.body.style.color = C.text
-  }
 }
 
 // Coverage is the whole claim the tool makes, so it is set as a figure rather
@@ -844,22 +778,6 @@ function MarkdownText({ text, onCite }) {
   )
 }
 
-// Shared styles that depend on the palette are getters: each read builds a
-// fresh object from the current C. React freezes style objects in dev, so a
-// module-level object can't be re-coloured in place, and one built once at
-// load kept the light palette in "Mørk" (audit H5).
-const ui = {
-  get smallBtn() {
-    return {
-      border: `1px solid ${C.border}`, background: C.bg, color: C.textMute,
-      borderRadius: 6, height: 24, padding: '0 8px', fontSize: 12, fontWeight: 500,
-      cursor: 'pointer', fontFamily: 'inherit', whiteSpace: 'nowrap',
-    }
-  },
-  get wzLabel() { return { ...metaLabel, marginBottom: 4 } },
-  get wzHint() { return { fontSize: 11, color: C.textFaint, marginTop: 3, lineHeight: 1.55 } },
-}
-
 // Copy / download a piece of Markdown — the same text either way.
 function MdExportButtons({ makeText, filename, what = 'svaret' }) {
   const [copied, setCopied] = useState(false)
@@ -1373,14 +1291,6 @@ function StructuredItem({ item, fields }) {
       <SourceTags sources={item.sources} />
     </div>
   )
-}
-
-// Applied to whatever must not be touched while a job runs. Inert rather than
-// hidden: you can still read what's there, it just can't be clicked. The style
-// only blocks the mouse, so every container using it also gets the `inert`
-// attribute (keyboard and assistive tech), and key controls `disabled`.
-function lockedWhile(locked) {
-  return locked ? { pointerEvents: 'none', opacity: 0.4, userSelect: 'none' } : null
 }
 
 // A server that is still loading its indexes refuses connections outright, so
@@ -4472,43 +4382,6 @@ function AdminView({ server, indexName, indexes, onSelectIndex, onBackToSearch, 
       )}
     </div>
   )
-}
-
-// shared button + input styles for the admin view
-// Getters for the same reason as `ui` above: fresh, current-palette objects.
-const btn = {
-  get primary() {
-    return {
-      padding: '8px 16px', borderRadius: 8, border: 'none',
-      background: C.accent, color: C.onAccent, cursor: 'pointer',
-      fontSize: 13, fontWeight: 600, fontFamily: 'inherit',
-    }
-  },
-  get ghost() {
-    return {
-      padding: '8px 14px', borderRadius: 8,
-      border: `1px solid ${C.border}`, background: C.surface, color: C.textMute,
-      cursor: 'pointer', fontSize: 13, fontFamily: 'inherit', fontWeight: 500,
-    }
-  },
-  get danger() {
-    return {
-      padding: '8px 14px', borderRadius: 8,
-      border: `1px solid ${C.border}`, background: C.surface, color: C.danger,
-      cursor: 'pointer', fontSize: 13, fontFamily: 'inherit', fontWeight: 500,
-    }
-  },
-}
-const inp = {
-  get text() {
-    return {
-      width: '100%', padding: '8px 10px', border: `1px solid ${C.border}`, borderRadius: 8,
-      fontSize: 13, fontFamily: 'inherit', boxSizing: 'border-box', background: C.surface, color: C.text,
-    }
-  },
-  get textarea() {
-    return { ...inp.text, resize: 'vertical', minHeight: 60 }
-  },
 }
 
 function EmptyState({ indexName, onPick }) {

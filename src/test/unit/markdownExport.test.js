@@ -1,7 +1,7 @@
-import { describe, it, expect, vi, afterEach } from 'vitest'
 import {
   skillMetaLine, skillResultToMarkdown, skillSessionToMarkdown, skillToMarkdown,
 } from '../../lib/markdownExport.js'
+import { describe, it, expect, vi, afterEach } from 'vitest'
 
 const bankName = (n) => (n === 'ungdata' ? 'Ungdata-rapporter' : n)
 const docHref = (src) => (src.doc_link ? `http://api.test${src.doc_link}` : '')
