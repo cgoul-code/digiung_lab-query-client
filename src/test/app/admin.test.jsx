@@ -1,7 +1,12 @@
 // Characterization tests: the Settings modal and the three admin drawers.
 import { describe, it, expect, vi } from 'vitest'
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
+import { delay, http, HttpResponse } from 'msw'
+import { server } from '../mocks/server.js'
+import * as fx from '../mocks/fixtures.js'
 import { renderApp } from '../renderApp.jsx'
+
+const api = (p) => `${fx.API_BASE}${p}`
 
 async function openSettingsRow(user, title) {
   await user.click(screen.getByRole('button', { name: 'Innstillinger' }))
@@ -60,5 +65,102 @@ describe('settings and admin', () => {
     expect(screen.getAllByText('EGEN')).toHaveLength(1)
     expect(screen.getAllByText('INNEBYGD')).toHaveLength(6)
     expect(screen.getByRole('button', { name: 'Slett' })).toBeInTheDocument()
+  })
+})
+
+// Audit H1: closing the document panel with unsaved list changes rolls the
+// list back. The rollback must only touch the bank whose snapshot it took,
+// only undo what this session did, and report failures.
+describe('admin rollback on close (H1)', () => {
+  // A stateful /admin/entries per bank, recording every write.
+  function entriesServer({ delays = {} } = {}) {
+    const state = {
+      ungdata: fx.adminEntries('ungdata').entries,
+      velferd: fx.adminEntries('velferd').entries,
+    }
+    const writes = []
+    const keyOf = (e) => e.url || e.filnavn
+    server.use(
+      http.get(api('/admin/entries'), async ({ request }) => {
+        const name = new URL(request.url).searchParams.get('index_name')
+        if (delays[name]) await delay(delays[name])
+        return HttpResponse.json({ index_name: name, entries: state[name].map(e => ({ ...e })) })
+      }),
+      http.delete(api('/admin/entries'), ({ request }) => {
+        const p = new URL(request.url).searchParams
+        const name = p.get('index_name'); const key = p.get('key')
+        writes.push(['DELETE', name, key])
+        state[name] = state[name].filter(e => keyOf(e) !== key)
+        return HttpResponse.json({ ok: true })
+      }),
+      http.post(api('/admin/entries'), async ({ request }) => {
+        const name = new URL(request.url).searchParams.get('index_name')
+        const entry = await request.json()
+        writes.push(['POST', name, keyOf(entry)])
+        if (state.failPost) return HttpResponse.json({ error: 'disk full' }, { status: 500 })
+        state[name] = [...state[name], entry]
+        return HttpResponse.json({ entry })
+      }),
+    )
+    return { state, writes }
+  }
+
+  async function deleteRow(user, title) {
+    const row = (await screen.findByText(title)).closest('tr')
+    await user.click(within(row).getByRole('button', { name: /Slett/ }))
+    await waitFor(() => expect(screen.queryByText(title)).not.toBeInTheDocument())
+  }
+
+  function closeDrawer(user) {
+    const backdrop = screen.getByText('Administrer dokumentbank').closest('aside').parentElement
+    return user.pointer({ keys: '[MouseLeft]', target: backdrop })
+  }
+
+  it('only undoes what this session changed, leaving other admins\' changes alone', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const { state, writes } = entriesServer()
+    const { user } = await renderApp()
+    await openSettingsRow(user, 'Administrer dokumentbank')
+    await deleteRow(user, 'Ungdata 2023')
+    // Someone else adds a document meanwhile.
+    state.ungdata.push({ tittel: 'Annen admin', filnavn: 'annen.pdf' })
+    await closeDrawer(user)
+    await waitFor(() => expect(screen.queryByText('Ungdata 2024')).not.toBeInTheDocument())
+    expect(writes).toEqual([
+      ['DELETE', 'ungdata', 'ungdata_2023.pdf'],
+      ['POST', 'ungdata', 'ungdata_2023.pdf'],
+    ])
+    expect(state.ungdata.map(e => e.filnavn)).toContain('annen.pdf')
+  })
+
+  it('never restores one bank\'s snapshot into another after a bank switch', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    // The first bank's list answers late, after the switch, but before the second's.
+    const { writes } = entriesServer({ delays: { ungdata: 150, velferd: 500 } })
+    const { user } = await renderApp()
+    await openSettingsRow(user, 'Administrer dokumentbank')
+    await user.selectOptions(screen.getByLabelText('Dokumentbank:'), 'velferd')
+    await deleteRow(user, 'NAV-rapport 2024')
+    await closeDrawer(user)
+    await waitFor(() => expect(screen.queryByText('Administrer dokumentbank')).not.toBeInTheDocument())
+    expect(writes.filter(w => w[1] !== 'velferd')).toEqual([])
+    expect(writes).toEqual([
+      ['DELETE', 'velferd', 'nav_2024.pdf'],
+      ['POST', 'velferd', 'nav_2024.pdf'],
+    ])
+  })
+
+  it('reports a failed restore and keeps the panel open', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const alert = vi.spyOn(window, 'alert').mockImplementation(() => {})
+    const { state } = entriesServer()
+    state.failPost = true
+    const { user } = await renderApp()
+    await openSettingsRow(user, 'Administrer dokumentbank')
+    await deleteRow(user, 'Ungdata 2023')
+    await closeDrawer(user)
+    await waitFor(() => expect(alert).toHaveBeenCalled())
+    expect(alert.mock.calls[0][0]).toMatch(/Ungdata 2023/)
+    expect(screen.getByText('Administrer dokumentbank')).toBeInTheDocument()
   })
 })

@@ -3951,26 +3951,34 @@ function AdminView({ server, indexName, indexes, onSelectIndex, onBackToSearch, 
   const load = useCallback(async () => {
     // No bank at all — after deleting the last one. Show an empty list rather
     // than leaving the previous bank's rows on screen.
+    // Only the latest request may touch state: a slow answer for the bank the
+    // user just left must not land on (or become the snapshot of) this one.
+    const seq = ++loadSeqRef.current
+    const stale = () => seq !== loadSeqRef.current
     if (!indexName) { setEntries([]); setListLoading(false); setErr(''); return }
+    const forIndex = indexName
     setErr('')
     setWaiting('')
     setListLoading(true)
     try {
       const base = server.replace(/\/$/, '')
       const res = await fetchWithRetry(
-        `${base}/admin/entries?index_name=${encodeURIComponent(indexName)}`,
+        `${base}/admin/entries?index_name=${encodeURIComponent(forIndex)}`,
         undefined,
-        { onWait: (i, n) => setWaiting(`Får ikke kontakt med serveren — prøver igjen (${i}/${n})…`) },
+        { onWait: (i, n) => { if (!stale()) setWaiting(`Får ikke kontakt med serveren — prøver igjen (${i}/${n})…`) } },
       )
       const data = await res.json()
+      if (stale()) return
       if (!res.ok) throw new Error(data.error || res.statusText)
       const list = data.entries || []
       // The first list we see is the committed state. Closing without building
       // restores it, so the panel behaves like an edit session you can discard.
-      if (baselineRef.current === null) baselineRef.current = list
+      // The snapshot carries its bank so a rollback can refuse any other.
+      if (baselineRef.current === null) baselineRef.current = { index: forIndex, list }
       setEntries(list)
       setWaiting('')
     } catch (e) {
+      if (stale()) return
       // The browser's own wording for an unreachable host says nothing useful.
       const offline = e instanceof TypeError
       setErr(offline
@@ -3979,13 +3987,14 @@ function AdminView({ server, indexName, indexes, onSelectIndex, onBackToSearch, 
       setEntries([])
       setWaiting('')
     }
-    finally { setListLoading(false) }
+    finally { if (!stale()) setListLoading(false) }
   }, [server, indexName])
 
   // Switching bank starts a fresh session: the snapshot below belongs to one
   // list only, and reusing it across banks would restore the wrong documents.
   useEffect(() => {
     baselineRef.current = null
+    touchedRef.current = new Set()
     setDirty(false)
   }, [indexName])
 
@@ -3995,62 +4004,83 @@ function AdminView({ server, indexName, indexes, onSelectIndex, onBackToSearch, 
   // deletes without each call site having to remember.
   useEffect(() => { refreshPending() }, [entries, refreshPending])
 
-  // Undo every change made since the panel opened. Entries added since are
-  // deleted, entries removed are put back (their files were never deleted from
-  // the server, so a JSON re-add is enough), and edited metadata is written
-  // back. Nothing has touched the dokumentbank yet, so this restores the whole
-  // session without loss.
+  // Undo the list changes this session made (adds, imports and deletes) since
+  // the panel opened. Only the keys this session touched are considered, so
+  // documents another admin added or edited meanwhile are left alone, and
+  // metadata edits (which apply at once, see handleSaved) are kept.
+  // Returns { ok, message }: the caller reports a failure instead of leaving.
   const rollback = useCallback(async () => {
-    const baseline = baselineRef.current
-    if (!baseline) return
+    const snap = baselineRef.current
+    const touched = [...touchedRef.current]
+    if (!touched.length) return { ok: true }
+    if (!snap || snap.index !== indexName) {
+      return {
+        ok: false,
+        message: 'Endringene ble ikke angret: panelet vet ikke sikkert hvordan listen '
+          + `i «${indexName}» så ut da du startet. Ingenting er endret på serveren. `
+          + 'Kontroller listen, og kjør «Bygg dokumentbanken» eller rett opp for hånd.',
+      }
+    }
+    const target = snap.index
     const base = server.replace(/\/$/, '')
     const entryUrl = (key) =>
-      `${base}/admin/entries?index_name=${encodeURIComponent(indexName)}`
+      `${base}/admin/entries?index_name=${encodeURIComponent(target)}`
       + (key ? `&key=${encodeURIComponent(key)}` : '')
 
-    let current = []
+    let current
     try {
       const res = await fetch(entryUrl())
       const data = await res.json()
-      current = res.ok ? (data.entries || []) : []
-    } catch { return }
+      if (!res.ok) throw new Error(data.error || res.statusText)
+      current = data.entries || []
+    } catch (e) {
+      return {
+        ok: false,
+        message: `Kunne ikke hente dokumentlisten for å angre endringene (${e.message}). `
+          + 'Ingenting er angret. Prøv å lukke panelet igjen om litt.',
+      }
+    }
 
-    const baseMap = new Map(baseline.map(e => [entryKey(e), e]))
+    const baseMap = new Map(snap.list.map(e => [entryKey(e), e]))
     const curMap  = new Map(current.map(e => [entryKey(e), e]))
-
     const jobs = []
-    for (const key of curMap.keys()) {
-      if (!baseMap.has(key)) jobs.push({ kind: 'del', key })
+    for (const key of touched) {
+      const was = baseMap.get(key)
+      const now = curMap.get(key)
+      if (now && !was) jobs.push({ kind: 'del', key, label: now.tittel || key })
+      else if (was && !now) jobs.push({ kind: 'add', key, entry: was, label: was.tittel || key })
     }
-    for (const [key, entry] of baseMap) {
-      const cur = curMap.get(key)
-      if (!cur) jobs.push({ kind: 'add', entry })
-      else if (JSON.stringify(cur) !== JSON.stringify(entry)) jobs.push({ kind: 'put', key, entry })
-    }
-    if (!jobs.length) return
+    if (!jobs.length) { touchedRef.current = new Set(); return { ok: true } }
 
+    const failed = []
     setRestoring({ done: 0, total: jobs.length })
     for (let i = 0; i < jobs.length; i++) {
       const job = jobs[i]
       setRestoring({ done: i, total: jobs.length })
       try {
-        if (job.kind === 'del') {
-          await fetch(entryUrl(job.key), { method: 'DELETE' })
-        } else if (job.kind === 'add') {
-          await fetch(entryUrl(), {
+        const res = job.kind === 'del'
+          ? await fetch(entryUrl(job.key), { method: 'DELETE' })
+          : await fetch(entryUrl(), {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(job.entry),
           })
-        } else {
-          await fetch(entryUrl(job.key), {
-            method: 'PUT', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(job.entry),
-          })
-        }
-      } catch { /* keep going — a partial restore beats stopping halfway */ }
+        if (!res.ok) throw new Error(res.statusText || `HTTP ${res.status}`)
+        touchedRef.current.delete(job.key)
+      } catch {
+        // Keep going — a partial restore beats stopping halfway — but say so.
+        failed.push(job.label)
+      }
     }
     setRestoring(null)
-  }, [server, indexName])
+    if (!failed.length) return { ok: true }
+    load()
+    return {
+      ok: false,
+      message: `${failed.length} av ${jobs.length} endringer kunne ikke angres:\n`
+        + failed.map(t => `• ${t}`).join('\n')
+        + '\n\nPanelet blir stående åpent. Kontroller listen og prøv igjen.',
+    }
+  }, [server, indexName, load])
 
   // App owns the close button and the confirm, so it needs a handle on this.
   useEffect(() => {
@@ -4098,8 +4128,11 @@ function AdminView({ server, indexName, indexes, onSelectIndex, onBackToSearch, 
     onSelectIndex?.(name)
   }
 
-  // The committed list, captured on first load — see rollback() below.
+  // The committed list, captured on first load as { index, list } — see rollback().
   const baselineRef = useRef(null)
+  // Keys this session added or deleted: the only ones rollback() may touch.
+  const touchedRef = useRef(new Set())
+  const loadSeqRef = useRef(0)
   // Which long job is running, if any: 'build' | 'import'. Everything outside
   // the running job is locked so the two can't be started against each other.
   const [runningJob, setRunningJob] = useState(null)
@@ -4186,6 +4219,7 @@ function AdminView({ server, indexName, indexes, onSelectIndex, onBackToSearch, 
     (entries || []).map(e => (e.dokumentkategori || '').trim()).filter(Boolean)
   )].sort((a, b) => a.localeCompare(b, 'no')), [entries])
   const handleDeleted = (key) => {
+    touchedRef.current.add(key)
     setEntries(es => es.filter(e => entryKey(e) !== key))
     // The document leaves the dokumentbank on the next build, so until then
     // this is a pending change like any other.
@@ -4193,7 +4227,10 @@ function AdminView({ server, indexName, indexes, onSelectIndex, onBackToSearch, 
   }
 
   const markNew = () => markDirty()
-  const handleImported = (added)  => { setEntries(es => [...(es || []), ...added]); markNew() }
+  const handleImported = (added)  => {
+    for (const e of added) touchedRef.current.add(entryKey(e))
+    setEntries(es => [...(es || []), ...added]); markNew()
+  }
 
   return (
     <div>
@@ -4645,6 +4682,7 @@ function AdminView({ server, indexName, indexes, onSelectIndex, onBackToSearch, 
                 setDirty(false)
                 onPendingChange?.(false)
                 baselineRef.current = null   // the build commits this list
+                touchedRef.current = new Set()
                 load()
                 refreshPending()
                 // The bank changed — refresh the analyses' filter list so a
@@ -6709,7 +6747,14 @@ export default function App() {
         + 'da du åpnet panelet. Vil du beholde dem, kjør steg 2 «Bygg dokumentbanken» først.\n\n'
         + 'Lukke og forkaste endringene?'
       )) return
-      try { await adminRollbackRef.current?.() } catch { /* leave anyway */ }
+      let outcome
+      try { outcome = await adminRollbackRef.current?.() }
+      catch (e) { outcome = { ok: false, message: `Endringene kunne ikke angres: ${e.message}` } }
+      if (outcome && !outcome.ok) {
+        // Stay in the panel: the list is not what the user was promised.
+        window.alert(outcome.message)
+        return
+      }
       setAdminPending(false)
     }
     setView('search')
