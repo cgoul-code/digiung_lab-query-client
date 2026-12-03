@@ -1,5 +1,18 @@
-import { useState, useEffect, useRef, useCallback, useMemo, createContext, useContext } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { ApiError, apiFetch, readJson } from './api.js'
+import { downloadEntriesCsv } from './lib/csv.js'
+import { downloadText } from './lib/download.js'
+import { classifyPick, titleFromFilename } from './lib/files.js'
+import { chunksForPages, normTitle } from './lib/findings.js'
+import { formatBytes, formatEta, mdSlug, pageLocator, relTime, reportFilename } from './lib/format.js'
+import { loadHistory, persistHistory } from './lib/history.js'
+import { bankKeyFromLabel, entryKey, entrySource, uniqueKey } from './lib/keys.js'
+import { BLANK_VALUE, listFilterMatch } from './lib/listFilter.js'
+import {
+  INDEX_STORAGE_KEY, QUERYTYPE_STORAGE_KEY, SERVER_STORAGE_KEY, SIDEBAR_STORAGE_KEY,
+  THEME_STORAGE_KEY,
+} from './lib/storage.js'
+import { isHttpUrl, safeHref } from './lib/url.js'
 
 function LoadingDots() {
   const [dots, setDots] = useState(1)
@@ -264,49 +277,11 @@ const THEMES = {
 }
 const THEME_LIST = Object.entries(THEMES).map(([key, t]) => ({ key, ...t }))
 const DEFAULT_THEME = 'slate'
-const THEME_STORAGE_KEY = 'digiung_lab.theme'
-const INDEX_STORAGE_KEY = 'digiung_lab.index'
-const SERVER_STORAGE_KEY = 'digiung_lab.server'
-const QUERYTYPE_STORAGE_KEY = 'digiung_lab.queryType'
-const HISTORY_STORAGE_KEY = 'digiung_lab.history'
-const SIDEBAR_STORAGE_KEY = 'digiung_lab.sidebarOpen'
-const HISTORY_MAX = 40
-
-// ── Conversation log persistence ──────────────────────────────────────────────
-// No backend user system exists, so "follows the user" = persisted in this
-// browser's localStorage. Full results are stored so a conversation reopens
-// instantly; on quota overflow we trim the oldest entries and retry.
-// localStorage key is namespaced per signed-in user so multiple users on a
-// shared browser don't see each other's log; null = anonymous/auth-off.
-function historyKey(user) { return user ? `${HISTORY_STORAGE_KEY}.${user}` : HISTORY_STORAGE_KEY }
-function loadHistory(user) {
-  try {
-    const arr = JSON.parse(window.localStorage.getItem(historyKey(user)) || '[]')
-    return Array.isArray(arr) ? arr : []
-  } catch { return [] }
-}
-function persistHistory(list, user) {
-  let arr = list.slice(0, HISTORY_MAX)
-  while (arr.length) {
-    try { window.localStorage.setItem(historyKey(user), JSON.stringify(arr)); return arr }
-    catch { arr = arr.slice(0, Math.max(0, arr.length - 3)) }  // drop oldest, retry
-  }
-  try { window.localStorage.removeItem(historyKey(user)) } catch { /* ignore */ }
-  return arr
-}
 function conversationTitle(entry) {
   if (entry.question && entry.question.trim()) return entry.question.trim()
   const qt = QUERY_TYPES.find(q => q.key === entry.queryType)
   if (qt) return qt.label
   return 'Analyse'
-}
-function relTime(ts) {
-  const s = Math.floor((Date.now() - ts) / 1000)
-  if (s < 60) return 'nå nettopp'
-  const m = Math.floor(s / 60); if (m < 60) return `${m} min siden`
-  const h = Math.floor(m / 60); if (h < 24) return `${h} t siden`
-  const d = Math.floor(h / 24); if (d < 7) return `${d} d siden`
-  return new Date(ts).toLocaleDateString('nb-NO', { day: 'numeric', month: 'short' })
 }
 
 // Mutable palette objects — components reference these by name and read fresh
@@ -1057,9 +1032,6 @@ function MdExportButtons({ makeText, filename, what = 'svaret' }) {
   </>
 }
 
-const mdSlug = (s) => String(s || 'svar').toLowerCase()
-  .replace(/[^a-z0-9æøå]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'svar'
-
 function AppliedFilterTags({ filters }) {
   if (!Object.keys(filters || {}).length) return null
   return (
@@ -1485,19 +1457,6 @@ function useBankName() {
   return (name) => (name && labels[name]) || name
 }
 
-// Where to open a document an analysis cites: its original source when it has
-// one, otherwise the copy the analysis read — a path on the server.
-// Document URLs come from the document list, which anyone with admin access
-// can write: only http(s) is turned into a link, so a «javascript:» or
-// «data:» URL is shown as plain text instead of running when clicked.
-function safeHref(url) {
-  const value = (url || '').trim()
-  try {
-    const { protocol } = new URL(value)
-    return protocol === 'http:' || protocol === 'https:' ? value : ''
-  } catch { return '' }
-}
-
 function useDocHref() {
   const server = useContext(ServerContext).replace(/\/$/, '')
   // Stable, so it can sit in a dependency list without re-running the memo on
@@ -1556,14 +1515,6 @@ function tintFor(field) {
   return field.tone === 'danger' ? C.danger : field.tone
 }
 
-// A .docx is split into sections, not printed pages, so its locator reads
-// "Seksjon N"; PDFs keep page numbers. Returns null when there is no locator.
-function pageLocator(filename, page, { short = false } = {}) {
-  if (page == null || String(page).trim() === '') return null
-  if (/\.docx$/i.test(filename || '')) return `Seksjon ${page}`
-  return short ? `s. ${page}` : `Side ${page}`
-}
-
 function StructuredItem({ item, fields }) {
   return (
     <div style={{ borderTop: `1px solid ${C.border}`, paddingTop: 14, marginTop: 14 }}>
@@ -1604,25 +1555,6 @@ async function fetchWithRetry(url, options, { attempts = 5, onWait } = {}) {
     delay = Math.min(delay * 2, 6000)
   }
   return null
-}
-
-// Matching a finding's source back to the document it came from: the synthesis
-// and the per-document pass are separate LLM calls, so spacing and casing can't
-// be relied on.
-function normTitle(s) {
-  // Words only, as the server matches them: the model may drop a dash or a quote.
-  return (s || '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean).join(' ')
-}
-
-// Passages from one document backing one finding. When the finding names pages,
-// those win; otherwise everything the document contributed is shown, since
-// narrowing further would be guesswork.
-function chunksForPages(entry, pages) {
-  const chunks = entry?.chunks || []
-  if (!pages?.length) return chunks
-  const want = new Set(pages.map(p => String(p).trim()))
-  const hit = chunks.filter(c => want.has(String(c.page).trim()))
-  return hit.length ? hit : chunks
 }
 
 // One document's contribution to one finding: what was pulled out of it, and
@@ -1991,14 +1923,6 @@ class PollFailed extends Error {}
 // memory for an hour (JOB_TTL_SECONDS) and forgets on restart. Fetching it
 // here rather than navigating lets an expired job be explained instead of
 // leaving the user on a raw JSON error page.
-// The server names the file after the question (query_server.py
-// aggregate_report); the same name is built here when the browser can't read
-// Content-Disposition (it must be in the server's CORS expose headers).
-function reportFilename(question, fmt) {
-  const slug = [...(question || 'rapport').slice(0, 40)].map(c => /[\p{L}\p{N}]/u.test(c) ? c : '_').join('')
-  return `${slug || 'rapport'}.${fmt}`
-}
-
 function ReportDownloads({ jobId, question }) {
   const server = useContext(ServerContext).replace(/\/$/, '')
   const [busy, setBusy] = useState('')
@@ -2192,99 +2116,6 @@ const LIST_FILTERS = [
 ]
 const NO_LIST_FILTER = Object.fromEntries(LIST_FILTERS.map(f => [f.key, '']))
 const SOURCE_KINDS = [{ value: 'fil', label: 'Fil' }, { value: 'url', label: 'Nettside' }]
-// Its own value, so «alt uten kategori» is something you can actually ask for.
-const BLANK_VALUE = '\u0000tom'
-
-// One column's filter against one document. Empty means the column asks nothing.
-function listFilterMatch(entry, f, want) {
-  if (!want) return true
-  if (f.kind === 'text') {
-    return String(entry?.[f.key] || '').toLowerCase().includes(want.toLowerCase())
-  }
-  if (f.kind === 'source') {
-    return (entry?.url ? 'url' : 'fil') === want
-  }
-  const v = entry?.[f.key]
-  const blank = v == null || String(v).trim() === ''
-  return want === BLANK_VALUE ? blank : (!blank && String(v).trim() === want)
-}
-
-function entryKey(entry) { return entry.url || entry.filnavn || '' }
-function entrySource(entry) {
-  if (entry.url) return entry.url
-  if (entry.filnavn) return entry.filnavn.split(/[\\/]/).pop()
-  return '—'
-}
-
-// Documents the folder import will pick up; anything else in the folder is left
-// alone. Matches what the single-document form accepts.
-const IMPORTABLE_EXT = /\.(pdf|docx|pptx|ppt)$/i
-
-function formatEta(seconds) {
-  if (seconds < 45) return 'under ett minutt'
-  const mins = Math.round(seconds / 60)
-  if (mins < 60) return `ca. ${mins} min`
-  const h = Math.floor(mins / 60)
-  return `ca. ${h} t ${mins % 60} min`
-}
-
-function formatBytes(n) {
-  if (!n) return ''
-  return n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} kB` : `${(n / 1024 / 1024).toFixed(1)} MB`
-}
-
-// Readable working title from a filename, so an imported row is never blank
-// even when metadata derivation is off or fails.
-function titleFromFilename(name) {
-  return name
-    .replace(IMPORTABLE_EXT, '')
-    .replace(/[_]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-}
-
-// CSV for a Microsoft Teams / Lists import: comma-separated with RFC 4180
-// quoting, CRLF line endings, and a UTF-8 BOM so both Lists and Excel read the
-// Norwegian characters correctly instead of mojibake.
-const CSV_COLUMNS = [
-  { header: 'Tittel',           value: e => e.tittel || '' },
-  { header: 'Kilde',            value: e => entrySource(e) },
-  { header: 'Kildetype',        value: e => (e.url ? 'Nettside' : 'Fil') },
-  { header: 'Segment',          value: e => e.segment || '' },
-  { header: 'Dokumentkategori', value: e => e.dokumentkategori || '' },
-  { header: 'Publisert av',     value: e => e.publisert_av || '' },
-  { header: 'Årstall',          value: e => e.publisert_arstall ?? '' },
-  { header: 'Type kilde',       value: e => e.type_kilde || '' },
-  { header: 'Målgruppe',        value: e => e.malgruppe || '' },
-  { header: 'Antall deltakere', value: e => e.antall_deltakere || '' },
-  { header: 'Kilde-URL',        value: e => e.kilde_url || e.url || '' },
-  { header: 'Oppsummering',     value: e => e.oppsummering || '' },
-]
-
-function csvCell(v) {
-  const s = String(v ?? '')
-  // A leading =, +, - or @ makes a spreadsheet read the text as a formula.
-  const safe = /^[=+\-@]/.test(s) ? `'${s}` : s
-  return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe
-}
-
-function entriesToCsv(entries) {
-  const rows = [CSV_COLUMNS.map(c => csvCell(c.header)).join(',')]
-  for (const e of entries) rows.push(CSV_COLUMNS.map(c => csvCell(c.value(e))).join(','))
-  return '\uFEFF' + rows.join('\r\n') + '\r\n'
-}
-
-function downloadEntriesCsv(entries, indexName) {
-  const blob = new Blob([entriesToCsv(entries)], { type: 'text/csv;charset=utf-8' })
-  const href = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = href
-  a.download = `${indexName || 'dokumentbank'}-${new Date().toISOString().slice(0, 10)}.csv`
-  document.body.appendChild(a)
-  a.click()
-  a.remove()
-  setTimeout(() => URL.revokeObjectURL(href), 0)
-}
 
 // Modal shell shared by the settings panel and the entry editor: a backdrop
 // that closes on click, Escape to dismiss, and a scroll lock on the page behind
@@ -2599,19 +2430,6 @@ function AdminEntryRow({ entry, server, indexName, onSaved, onDeleted, onChanged
       </td>
     </tr>
   )
-}
-
-// Whatever the picker returns becomes one batch — a single document takes the
-// same route as fifty, so the flow doesn't change shape with the file count.
-function classifyPick(fileList) {
-  const all = Array.from(fileList || [])
-  const files = all.filter(f => IMPORTABLE_EXT.test(f.name))
-  return {
-    files,
-    scanned: all.length,
-    unsupported: all.length - files.length,
-    err: all.length && !files.length ? 'Fant ingen PDF-, DOCX- eller PPTX-filer i valget.' : '',
-  }
 }
 
 function AddEntryForm({ server, indexName, entries, initialFiles, onImported, onClose, onBusyChange }) {
@@ -3835,18 +3653,6 @@ function AddExistingReports({ server, indexName, entries, onAdded, onClose }) {
 const MATERIALIZE_TIMEOUT_MS = 15 * 60 * 1000
 const MATERIALIZE_MAX_FAILURES = 5
 
-// A bank's storage key from the name the user typed: kept as typed when it is
-// already a valid key, otherwise lower-cased with æ/ø/å spelled out, other
-// accents stripped and anything else collapsed to "_".
-function bankKeyFromLabel(label) {
-  if (/^[A-Za-z0-9_-]+$/.test(label)) return label
-  return label.toLowerCase()
-    .replace(/æ/g, 'ae').replace(/ø/g, 'o').replace(/å/g, 'aa')
-    .normalize('NFD').replace(/[̀-ͯ]/g, '')
-    .replace(/[^a-z0-9_-]+/g, '_')
-    .replace(/^_+|_+$/g, '')
-}
-
 function AdminView({ server, indexName, indexes, onSelectIndex, onBackToSearch, onIndexCreated, onIndexDeleted, onBankRenamed, onPendingChange, onBusyChange, registerRollback, onExamplesChanged, onDocsChanged }) {
   const bankName = useBankName()
   const [entries, setEntries] = useState(null)
@@ -4955,16 +4761,6 @@ function SettingsMenuRow({ title, description, onClick }) {
 // Every server change reruns the whole bootstrap, so the field keeps a draft
 // and only hands over a complete http(s) URL once typing has paused (audit M4).
 const SERVER_URL_DEBOUNCE_MS = 600
-// A complete http(s) URL whose host has a dot or is localhost, so a pause
-// while typing «https://lab» does not apply a half-typed host.
-function isHttpUrl(value) {
-  try {
-    const u = new URL(value)
-    const host = u.hostname
-    return (u.protocol === 'http:' || u.protocol === 'https:')
-      && (host === 'localhost' || (host.includes('.') && !host.startsWith('.') && !host.endsWith('.')))
-  } catch { return false }
-}
 function ServerUrlField({ server, onServerChange }) {
   const [draft, setDraft] = useState(server)
   const valid = isHttpUrl(draft.trim())
@@ -5207,35 +5003,6 @@ const RISK_EXAMPLE = {
     items_label: 'risikoområder',
   },
 }
-
-// A JSON key suggested from the heading, so nobody has to invent one: Norwegian
-// letters folded the way the existing field keys already spell them.
-function slugKey(label) {
-  return (label || '')
-    .toLowerCase()
-    .replace(/[æ]/g, 'ae').replace(/[ø]/g, 'o').replace(/[å]/g, 'a')
-    .normalize('NFD').replace(/[̀-ͯ]/g, '')
-    .replace(/[^a-z0-9]+/g, '_')
-    .replace(/^_+|_+$/g, '')
-    .slice(0, 40)
-}
-
-// Names the answer format already uses for something else; the server refuses
-// them as field names.
-const RESERVED_KEYS = new Set(['relevant', 'label', 'beskrivelse', 'sources', 'temaer'])
-
-// The JSON name for a heading: valid, not reserved, and not already taken —
-// neither in this list nor in the one it shares the answer with.
-function uniqueKey(label, taken) {
-  const base = slugKey(label)
-  const stem = base.length >= 2 ? base : 'felt'
-  let key = stem
-  for (let n = 2; taken.has(key) || RESERVED_KEYS.has(key); n++) {
-    key = `${stem.slice(0, 36)}_${n}`
-  }
-  return key
-}
-
 
 function WizardArea({ value, onChange, placeholder, minHeight = 70 }) {
   return (
@@ -5939,14 +5706,6 @@ function TemplateWizard({ base, initial, onCancel, onDone }) {
 function skillToMarkdown(s) {
   const one = (v) => String(v ?? '').replace(/\n+/g, ' ').trim()
   return `---\nname: ${one(s.label)}\ndescription: ${one(s.description)}\ntop_k: ${s.top_k ?? 10}\n${s.dialog ? 'dialog: true\n' : ''}---\n\n${s.prompt || ''}\n`
-}
-
-function downloadText(filename, text) {
-  const url = URL.createObjectURL(new Blob([text], { type: 'text/markdown;charset=utf-8' }))
-  const a = document.createElement('a')
-  a.href = url; a.download = filename
-  document.body.appendChild(a); a.click(); a.remove()
-  URL.revokeObjectURL(url)
 }
 
 const EMPTY_SKILL = { label: '', description: '', top_k: 10, dialog: false, prompt: '' }
