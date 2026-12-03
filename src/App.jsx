@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import {
   addEntry, backfillManifest, createIndex, deleteEntry, deleteIndex, deriveEntryMetadata,
   deriveFileMetadata, fetchEntries, fetchEntriesWithRetry, fetchEntryStats, fetchPendingWithRetry,
@@ -20,6 +20,7 @@ import {
 import { ApiError, apiFetch, readJson } from './api/client.js'
 import { webserverEndPoint } from './api/config.js'
 import { fetchAuthMe, fetchHistory, fetchMe, saveHistory } from './api/history.js'
+import { BankLabelsContext, ServerContext, useBankName, useDocHref } from './app/contexts.js'
 import { AdminDrawer } from './components/AdminDrawer.jsx'
 import { AutoTextarea } from './components/AutoTextarea.jsx'
 import { DismissResult } from './components/DismissResult.jsx'
@@ -634,32 +635,6 @@ function AggregateItem({ item, queryType }) {
       <SourceTags sources={item.sources} />
     </div>
   )
-}
-
-// The server the results came from, so a document link it sent as a path can be
-// opened against it.
-const ServerContext = createContext('')
-
-// Display names for the banks, {index_name: label}. The key is what every call
-// to the server uses; the label is only what a person reads.
-const BankLabelsContext = createContext({})
-
-function useBankName() {
-  const labels = useContext(BankLabelsContext)
-  return (name) => (name && labels[name]) || name
-}
-
-function useDocHref() {
-  const server = useContext(ServerContext).replace(/\/$/, '')
-  // Stable, so it can sit in a dependency list without re-running the memo on
-  // every render.
-  return useCallback((obj) => {
-    if (!obj || typeof obj !== 'object') return ''
-    const url = (obj.kilde_url || '').trim()
-    if (url) return safeHref(url)
-    const link = (obj.doc_link || '').trim()
-    return safeHref(link.startsWith('/') ? server + link : link)
-  }, [server])
 }
 
 function SourceTags({ sources }) {

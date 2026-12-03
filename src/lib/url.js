@@ -1,5 +1,3 @@
-// Where to open a document an analysis cites: its original source when it has
-// one, otherwise the copy the analysis read — a path on the server.
 // Document URLs come from the document list, which anyone with admin access
 // can write: only http(s) is turned into a link, so a «javascript:» or
 // «data:» URL is shown as plain text instead of running when clicked.
