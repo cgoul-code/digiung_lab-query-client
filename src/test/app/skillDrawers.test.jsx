@@ -30,7 +30,7 @@ describe('run settings drawers for skills', () => {
     await user.click(screen.getByRole('button', { name: 'Se instruksjonene' }))
 
     // An analysemal: its sliders and its instructions.
-    expect(within(drawer('Analysedybde')).getByText(/Gjelder analysemalen/)).toHaveTextContent('Gjelder analysemalen «Fri analyse»')
+    expect(within(drawer('Analysedybde')).getByText(/Gjelder analysemalen/)).toHaveTextContent('Gjelder analysemalen «Fri dybdeanalyse»')
     expect(within(drawer('Analysedybde')).getByRole('slider', { name: 'Chunks per doc' })).toBeInTheDocument()
     expect(within(drawer('Analysedybde')).queryByRole('slider', { name: 'Antall utdrag' })).not.toBeInTheDocument()
     expect(within(drawer('Se instruksjonene')).getAllByText(/Systemprompt for free/)).not.toHaveLength(0)
@@ -44,7 +44,7 @@ describe('run settings drawers for skills', () => {
     expect(within(drawer('Se instruksjonene')).queryByText(/Systemprompt for free/)).not.toBeInTheDocument()
 
     // And back to the analysemal.
-    await user.click(screen.getByRole('button', { name: /^Fri analyse/ }))
+    await user.click(screen.getByRole('button', { name: /^Fri dybdeanalyse/ }))
     expect(within(drawer('Analysedybde')).getByRole('slider', { name: 'Chunks per doc' })).toBeInTheDocument()
     expect(within(drawer('Se instruksjonene')).getAllByText(/Systemprompt for free/)).not.toHaveLength(0)
   })

@@ -9,6 +9,6 @@ export async function renderApp() {
   const user = userEvent.setup()
   const utils = render(<App />)
   const bankSelect = await screen.findByDisplayValue('Ungdata-rapporter')
-  await screen.findByRole('button', { name: /^Fri analyse/ })
+  await screen.findByRole('button', { name: /^Fri dybdeanalyse/ })
   return { user, bankSelect, ...utils }
 }

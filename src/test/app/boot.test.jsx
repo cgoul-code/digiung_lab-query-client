@@ -27,7 +27,7 @@ describe('boot', () => {
 
   it('offers every template on a bank without pins, only the pinned ones otherwise', async () => {
     const { user, bankSelect } = await renderApp()
-    for (const label of ['Problemer', 'Kritiske øyeblikk', 'Personas', 'Fri analyse', 'Strategisk risiko', 'WHO-kode compliance', 'Temaanalyse']) {
+    for (const label of ['Problemer', 'Kritiske øyeblikk', 'Personas', 'Fri dybdeanalyse', 'Strategisk risiko', 'WHO-kode compliance', 'Temaanalyse']) {
       expect(screen.getByRole('button', { name: new RegExp(`^${label}`) })).toBeInTheDocument()
     }
     // The custom template gets an edit pencil; built-ins do not.
@@ -37,7 +37,7 @@ describe('boot', () => {
     await user.selectOptions(bankSelect, 'velferd')
     await waitFor(() => expect(screen.queryByRole('button', { name: /^Personas/ })).not.toBeInTheDocument())
     expect(screen.getByRole('button', { name: /^Problemer/ })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /^Fri analyse/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^Fri dybdeanalyse/ })).toBeInTheDocument()
     expect(window.localStorage.getItem('digiung_lab.index')).toBe('velferd')
   })
 
@@ -78,7 +78,7 @@ describe('boot', () => {
     }))
     render(<App />)
     expect(await screen.findByText(/Kunne ikke laste analysemalene fra serveren\. Last siden på nytt/)).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /^Fri analyse/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Fri dybdeanalyse/ })).not.toBeInTheDocument()
   })
 
   // Found in phase A: refreshIndexQueryTypes() cleared the shared error on

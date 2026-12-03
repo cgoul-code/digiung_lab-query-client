@@ -8,7 +8,7 @@ const ctx = { bankName: (n) => `Bank ${n}`, docHref: (s) => s.kilde_url || '' }
 describe('aggregateResultToMarkdown', () => {
   it('writes the synthesis with sources, then the per-document analysis', () => {
     const md = aggregateResultToMarkdown({ ...aggregateResultEvent({ question: 'Skjermtid?' }) }, ctx)
-    expect(md).toMatch(/^# Skjermtid\?\n\n\*\*Analyse:\*\* Fri analyse · \*\*Dokumentbank:\*\* Bank ungdata · \*\*Dokumenter:\*\* 3, 2 med funn/)
+    expect(md).toMatch(/^# Skjermtid\?\n\n\*\*Analyse:\*\* Fri dybdeanalyse · \*\*Dokumentbank:\*\* Bank ungdata · \*\*Dokumenter:\*\* 3, 2 med funn/)
     expect(md).toContain('## Funn på tvers av dokumentene\n\n### Økt skjermtid\n\nFlere rapporter peker på at skjermtiden øker.')
     expect(md).toContain('*Kilder:* Ungdata 2023 (s. 4)')
     expect(md).toContain('### [Ungdata 2024](https://example.org/ungdata-2024.pdf)\n\n- Økt skjermtid')

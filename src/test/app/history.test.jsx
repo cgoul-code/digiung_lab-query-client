@@ -32,7 +32,7 @@ describe('samtalelogg', () => {
     // The row shows the bank's display name and what ran (phase D, D1).
     expect(within(aside).queryByText('ungdata')).not.toBeInTheDocument()
     expect(within(aside).getAllByText('Ungdata-rapporter')).toHaveLength(2)
-    expect(within(aside).getAllByText('Fri analyse')).toHaveLength(2)
+    expect(within(aside).getAllByText('Fri dybdeanalyse')).toHaveLength(2)
 
     await user.click(within(aside).getByText('Hvordan har ensomhet utviklet seg?'))
     expect(await screen.findByText('Aggregert analyse')).toBeInTheDocument()
@@ -182,7 +182,7 @@ describe('samtalelogg', () => {
     await renderApp()
     const rows = within(sidebar()).getAllByRole('button', { name: /^Hvem strever\?/ })
     expect(rows.map(r => r.textContent)).toEqual([
-      expect.stringContaining('Ungdata-rapporterFri analyse'),
+      expect.stringContaining('Ungdata-rapporterFri dybdeanalyse'),
       expect.stringContaining('Ungdata-rapporterPersonas'),
       expect.stringContaining('Velferd og NAVOppsummering'),
     ])

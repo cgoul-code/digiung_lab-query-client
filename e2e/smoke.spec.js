@@ -12,7 +12,7 @@ test('analysis happy path: load, run a template, see the result and the log entr
   await expect(page.getByText('Laster inn dokumentbanker…')).toHaveCount(0)
 
   await page.getByRole('button', { name: /^Problemer/ }).click()
-  await page.getByRole('button', { name: /^Fri analyse/ }).click()
+  await page.getByRole('button', { name: /^Fri dybdeanalyse/ }).click()
   await page.getByLabel('Spørsmål til dokumentene').fill('Hva med skjermtid?')
   await page.getByRole('button', { name: 'Analyser' }).click()
 

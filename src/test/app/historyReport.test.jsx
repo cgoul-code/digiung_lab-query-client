@@ -77,7 +77,7 @@ describe('reports for analyses from the samtalelogg (C4)', () => {
     // user-event stands in for the clipboard.
     const md = await navigator.clipboard.readText()
     expect(md).toMatch(/^# Hva sier rapportene om skjermtid\?/)
-    expect(md).toContain('**Analyse:** Fri analyse · **Dokumentbank:** Ungdata-rapporter')
+    expect(md).toContain('**Analyse:** Fri dybdeanalyse · **Dokumentbank:** Ungdata-rapporter')
     expect(md).toContain('### Økt skjermtid')
     expect(md).toContain('*Kilder:* [Ungdata 2024](https://example.org/ungdata-2024.pdf) (s. 12)')
     expect(md).toContain('## Analyse per dokument')

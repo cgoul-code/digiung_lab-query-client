@@ -5,7 +5,7 @@ export const APP_INFO = {
   paragraphs: [
     'DokumentLab leser gjennom en dokumentsamling systematisk og oppsummerer funn på tvers. Et vanlig søk plukker ut de tekstbitene som ligner mest på spørsmålet ditt; her går analysen i stedet gjennom hvert dokument for seg, henter ut det som er relevant, og slår deretter funnene sammen til én liste. Dekningsgraden er poenget — derfor står det «X dokumenter besøkt · Y med funn» over resultatet.',
     'To ting styrer hva du får: hvilken dokumentbank du analyserer, og hvilken analysemal du bruker. Dokumentbanken er samlingen av dokumenter. Analysemalen bestemmer hva som skal hentes ut av hvert dokument — problemer, tiltak, risikoområder, eller noe du definerer selv. Begge deler administreres fra ⚙ Innstillinger øverst til høyre.',
-    'En analyse av en dokumentbank med noen få dokumenter tar vanligvis under ett minutt; store banker tar lengre tid. De fleste malene kan kjøres uten at du skriver noe: da er det malens egen instruks og standardspørsmål som styrer jobben. «Fri analyse» trenger et spørsmål. Skriver du et spørsmål, spisser det analysen mot akkurat det.',
+    'En analyse av en dokumentbank med noen få dokumenter tar vanligvis under ett minutt; store banker tar lengre tid. De fleste malene kan kjøres uten at du skriver noe: da er det malens egen instruks og standardspørsmål som styrer jobben. «Fri dybdeanalyse» trenger et spørsmål. Skriver du et spørsmål, spisser det analysen mot akkurat det.',
   ],
   steps: [
     { label: 'Velg dokumentbank', text: 'Nedtrekket øverst bestemmer hvilke dokumenter analysen leser. Nye dokumenter legges til under «Administrer dokumentbank», og må bygges inn i banken før de er med.' },

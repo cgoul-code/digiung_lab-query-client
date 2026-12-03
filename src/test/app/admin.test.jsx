@@ -61,7 +61,7 @@ describe('settings and admin', () => {
     expect(custom).toHaveTextContent('Temaanalyse')
     // Built-ins have no server label; the client's own name stands in.
     expect(screen.getByTitle('Nøkkel: strategisk_risiko')).toHaveTextContent('Strategisk risiko')
-    expect(screen.getByTitle('Nøkkel: free')).toHaveTextContent('Fri analyse')
+    expect(screen.getByTitle('Nøkkel: free')).toHaveTextContent('Fri dybdeanalyse')
     expect(screen.getByTitle('Nøkkel: free').closest('div').nextSibling).toHaveTextContent('Åpent spørsmål på tvers av alle dokumenter')
     expect(screen.queryByText('strategisk_risiko')).not.toBeInTheDocument()
     expect(screen.queryByText('problems')).not.toBeInTheDocument()
