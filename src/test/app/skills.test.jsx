@@ -1,0 +1,91 @@
+// Characterization tests: skills offered per bank and the skill query flow.
+import { describe, it, expect } from 'vitest'
+import { screen, waitFor, within } from '@testing-library/react'
+import { http, HttpResponse } from 'msw'
+import { server } from '../mocks/server.js'
+import * as fx from '../mocks/fixtures.js'
+import { renderApp } from '../renderApp.jsx'
+
+const api = (p) => `${fx.API_BASE}${p}`
+
+describe('skills', () => {
+  it('loads the skills of the selected bank and drops them when switching to a bank without', async () => {
+    const { user, bankSelect } = await renderApp()
+    expect(await screen.findByRole('button', { name: /^Oppsummering/ })).toBeInTheDocument()
+    expect(screen.getByText('Skills — raskt svar fra ett søk i hele banken')).toBeInTheDocument()
+
+    await user.selectOptions(bankSelect, 'velferd')
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^Oppsummering/ })).not.toBeInTheDocument())
+  })
+
+  it('runs a skill query and renders the answer with its sources', async () => {
+    let sent = null
+    server.use(http.post(api('/skill/query'), async ({ request }) => {
+      sent = await request.json()
+      return HttpResponse.json(fx.skillAnswer(sent))
+    }))
+    const { user } = await renderApp()
+    await user.click(await screen.findByRole('button', { name: /^Oppsummering/ }))
+    expect(screen.getByRole('button', { name: 'Spør' })).toBeInTheDocument()
+
+    await user.type(screen.getByLabelText('Spørsmål til dokumentene'), 'Hva med skjermtid?')
+    await user.click(screen.getByRole('button', { name: 'Spør' }))
+
+    expect(await screen.findByText('Kort svar')).toBeInTheDocument()
+    expect(screen.getByText(/Unge bruker mer tid på skjerm enn før/)).toBeInTheDocument()
+    expect(screen.getByText('Kilder (2)')).toBeInTheDocument()
+    expect(screen.getByText('2 tekstbiter fra banken')).toBeInTheDocument()
+    expect(sent).toEqual({ skill: 'oppsummer', question: 'Hva med skjermtid?', index_name: 'ungdata', language: 'no' })
+
+    // Saved to the samtalelogg in localStorage and listed in the sidebar.
+    const stored = JSON.parse(window.localStorage.getItem('digiung_lab.history'))
+    expect(stored).toHaveLength(1)
+    expect(stored[0]).toMatchObject({ mode: 'skill', skill: 'oppsummer', index: 'ungdata', question: 'Hva med skjermtid?' })
+    const sidebar = screen.getByText('Samtalelogg').closest('aside')
+    expect(within(sidebar).getByText('Hva med skjermtid?')).toBeInTheDocument()
+  })
+
+  it('refuses an empty skill question without calling the server', async () => {
+    let called = false
+    server.use(http.post(api('/skill/query'), () => { called = true; return HttpResponse.json({}) }))
+    const { user } = await renderApp()
+    await user.click(await screen.findByRole('button', { name: /^Oppsummering/ }))
+    await user.click(screen.getByRole('button', { name: 'Spør' }))
+    expect(await screen.findByText('Skriv et spørsmål — en skill svarer på spørsmålet ditt.')).toBeInTheDocument()
+    expect(called).toBe(false)
+  })
+
+  it('shows the server error message when the skill query fails', async () => {
+    server.use(http.post(api('/skill/query'), () => HttpResponse.json({ error: 'Søket med skillen feilet.' }, { status: 500 })))
+    const { user } = await renderApp()
+    await user.click(await screen.findByRole('button', { name: /^Oppsummering/ }))
+    await user.type(screen.getByLabelText('Spørsmål til dokumentene'), 'Hva med skjermtid?{Enter}')
+    expect(await screen.findByText('Feil: Søket med skillen feilet.')).toBeInTheDocument()
+    // The card shows the message too; nothing is saved to the log.
+    expect(screen.getAllByText('Søket med skillen feilet.').length).toBeGreaterThan(0)
+    expect(window.localStorage.getItem('digiung_lab.history')).toBeNull()
+  })
+
+  it('in samtalemodus a follow-up sends the earlier turns as history', async () => {
+    const bodies = []
+    server.use(http.post(api('/skill/query'), async ({ request }) => {
+      const body = await request.json()
+      bodies.push(body)
+      return HttpResponse.json(fx.skillAnswer(body))
+    }))
+    const { user } = await renderApp()
+    await user.click(await screen.findByRole('button', { name: /^Oppsummering/ }))
+    await user.click(screen.getByRole('checkbox', { name: /Samtalemodus/ }))
+    const input = screen.getByLabelText('Spørsmål til dokumentene')
+    await user.type(input, 'Første spørsmål{Enter}')
+    await screen.findByRole('button', { name: 'Spør videre' })
+    await user.type(input, 'Oppfølging{Enter}')
+    await waitFor(() => expect(bodies).toHaveLength(2))
+    expect(bodies[0].history).toBeUndefined()
+    expect(bodies[1].history).toEqual([{ question: 'Første spørsmål', answer: fx.skillAnswer({}).answer }])
+    await screen.findByText('Oppfølging')
+    const stored = JSON.parse(window.localStorage.getItem('digiung_lab.history'))
+    expect(stored).toHaveLength(1)
+    expect(stored[0]).toMatchObject({ mode: 'skill', turns: 2, question: 'Første spørsmål' })
+  })
+})

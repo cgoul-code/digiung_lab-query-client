@@ -1,0 +1,95 @@
+// Characterization tests: the samtalelogg (left sidebar), stored per browser
+// in localStorage unless the API knows the user (/me).
+import { describe, it, expect, vi } from 'vitest'
+import { screen, waitFor, within } from '@testing-library/react'
+import { http, HttpResponse } from 'msw'
+import { server } from '../mocks/server.js'
+import * as fx from '../mocks/fixtures.js'
+import { renderApp } from '../renderApp.jsx'
+
+const api = (p) => `${fx.API_BASE}${p}`
+const sidebar = () => screen.getByText('Samtalelogg').closest('aside')
+
+describe('samtalelogg', () => {
+  it('shows an empty log for a new browser', async () => {
+    await renderApp()
+    expect(within(sidebar()).getByText(/Ingen samtaler ennå/)).toBeInTheDocument()
+    expect(within(sidebar()).getByText('Kun denne nettleseren')).toBeInTheDocument()
+  })
+
+  it('lists entries from localStorage and reopens one as a result card', async () => {
+    window.localStorage.setItem('digiung_lab.history', JSON.stringify([
+      fx.historyEntry({ id: 'c1', question: 'Hva sier rapportene om skjermtid?' }),
+      fx.historyEntry({ id: 'c2', question: 'Hvordan har ensomhet utviklet seg?', ts: Date.now() - 3 * 3600 * 1000 }),
+    ]))
+    const { user } = await renderApp()
+    const aside = sidebar()
+    expect(within(aside).getByText('Hva sier rapportene om skjermtid?')).toBeInTheDocument()
+    expect(within(aside).getByText('5 min siden')).toBeInTheDocument()
+    expect(within(aside).getByText('3 t siden')).toBeInTheDocument()
+    // The row shows the bank key, not its label (audit: usability).
+    expect(within(aside).getAllByText('ungdata')).toHaveLength(2)
+
+    await user.click(within(aside).getByText('Hvordan har ensomhet utviklet seg?'))
+    expect(await screen.findByText('Aggregert analyse')).toBeInTheDocument()
+    expect(screen.getByText('Økt skjermtid')).toBeInTheDocument()
+    expect(screen.getByLabelText('Spørsmål til dokumentene')).toHaveValue('Hvordan har ensomhet utviklet seg?')
+  })
+
+  it('deletes one entry without confirmation', async () => {
+    window.localStorage.setItem('digiung_lab.history', JSON.stringify([
+      fx.historyEntry({ id: 'c1', question: 'Første' }),
+      fx.historyEntry({ id: 'c2', question: 'Andre' }),
+    ]))
+    const { user } = await renderApp()
+    const row = within(sidebar()).getByText('Første').parentElement
+    await user.click(within(row).getByTitle('Slett samtale'))
+    expect(within(sidebar()).queryByText('Første')).not.toBeInTheDocument()
+    expect(JSON.parse(window.localStorage.getItem('digiung_lab.history')).map(e => e.id)).toEqual(['c2'])
+  })
+
+  it('"Tøm hele loggen" asks with window.confirm and clears on yes', async () => {
+    window.localStorage.setItem('digiung_lab.history', JSON.stringify([fx.historyEntry()]))
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true)
+    const { user } = await renderApp()
+    await user.click(screen.getByRole('button', { name: 'Tøm hele loggen' }))
+    expect(within(sidebar()).getByText('Hva sier rapportene om skjermtid?')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Tøm hele loggen' }))
+    expect(confirm).toHaveBeenCalledTimes(2)
+    expect(within(sidebar()).getByText(/Ingen samtaler ennå/)).toBeInTheDocument()
+  })
+
+  it('collapses and expands the sidebar and remembers it', async () => {
+    const { user } = await renderApp()
+    await user.click(screen.getByTitle('Skjul panel'))
+    expect(window.localStorage.getItem('digiung_lab.sidebarOpen')).toBe('0')
+    await user.click(screen.getByTitle('Vis samtalelogg'))
+    expect(window.localStorage.getItem('digiung_lab.sidebarOpen')).toBe('1')
+  })
+
+  it('loads the server log when /me knows the user', async () => {
+    const entry = fx.historyEntry({ id: 'srv1', question: 'Fra serveren' })
+    server.use(
+      http.get(api('/me'), () => HttpResponse.json({ user: 'ola@example.org' })),
+      http.get(api('/history'), () => HttpResponse.json({ history: [entry], user: 'ola@example.org' })),
+    )
+    await renderApp()
+    await waitFor(() => expect(within(sidebar()).getByText('Fra serveren')).toBeInTheDocument())
+    expect(within(sidebar()).getByText('ola@example.org')).toBeInTheDocument()
+    // Cached per user in localStorage.
+    expect(JSON.parse(window.localStorage.getItem('digiung_lab.history.ola@example.org'))[0].id).toBe('srv1')
+  })
+
+  // Audit H7: reopening a skill samtale from another bank does not switch the
+  // bank, so the follow-up silently runs a full analysis on the current bank.
+  it.fails('desired (H7): reopening a skill conversation from another bank restores that bank', async () => {
+    const answer = { ...fx.skillAnswer({ question: 'Om NAV', skill: 'oppsummer', index_name: 'velferd' }), _type: 'skill', _id: 11, _loading: false }
+    window.localStorage.setItem('digiung_lab.history', JSON.stringify([{
+      id: 'cs1', ts: Date.now(), mode: 'skill', skill: 'oppsummer', index: 'velferd', question: 'Om NAV', turns: 1,
+      result: { _type: 'skill_session', _id: 12, convId: 'cs1', index_name: 'velferd', skill: 'oppsummer', skill_label: 'Oppsummering', turns: [answer] },
+    }]))
+    const { user, bankSelect } = await renderApp()
+    await user.click(within(sidebar()).getByText('Om NAV'))
+    await waitFor(() => expect(bankSelect).toHaveValue('velferd'), { timeout: 500 })
+  })
+})

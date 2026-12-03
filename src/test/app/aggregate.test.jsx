@@ -1,0 +1,183 @@
+// Characterization tests: the aggregate analysis job (POST /aggregate/stream,
+// then polling GET /aggregate/stream/<id>?last=N every 600 ms).
+import { describe, it, expect } from 'vitest'
+import { screen, waitFor, within } from '@testing-library/react'
+import { http, HttpResponse } from 'msw'
+import { server } from '../mocks/server.js'
+import * as fx from '../mocks/fixtures.js'
+import { renderApp } from '../renderApp.jsx'
+
+const api = (p) => `${fx.API_BASE}${p}`
+const POLL_WAIT = { timeout: 5000 }
+
+function resultCard() {
+  return screen.getByText('Aggregert analyse').parentElement.parentElement
+}
+
+describe('aggregate analysis', () => {
+  it('starts a job, polls it to completion and renders the result card', async () => {
+    let started = null
+    const polls = []
+    server.use(
+      http.post(api('/aggregate/stream'), async ({ request }) => {
+        started = await request.json()
+        return HttpResponse.json({ job_id: fx.aggregateJobId })
+      }),
+      http.get(api('/aggregate/stream/:jobId'), ({ request, params }) => {
+        const last = Number(new URL(request.url).searchParams.get('last'))
+        polls.push([params.jobId, last])
+        const progress = fx.aggregateProgressEvents
+        if (last === 0) return HttpResponse.json({ status: 'running', events: progress, total: progress.length })
+        return HttpResponse.json({
+          status: 'done',
+          events: [fx.aggregateResultEvent({ question: 'Hva med skjermtid?' })],
+          total: progress.length + 1,
+        })
+      }),
+    )
+    const { user } = await renderApp()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Analyser' })).toBeEnabled())
+    await user.type(screen.getByLabelText('Spørsmål til dokumentene'), 'Hva med skjermtid?')
+    await user.click(screen.getByRole('button', { name: 'Analyser' }))
+
+    // Placeholder card while the job runs.
+    expect(await screen.findByText('kjører…')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Avbryt' })).toBeInTheDocument()
+
+    await screen.findByText('Økt skjermtid', {}, POLL_WAIT)
+    expect(started).toEqual({
+      question: 'Hva med skjermtid?', query_type: 'free', chunks_per_doc: 8,
+      index_name: 'ungdata', include_aggregate: true, language: 'no',
+    })
+    expect(polls).toEqual([[fx.aggregateJobId, 0], [fx.aggregateJobId, 3]])
+
+    const card = resultCard()
+    expect(within(card).queryByText('kjører…')).not.toBeInTheDocument()
+    expect(within(card).getByText('dokumenter besøkt')).toBeInTheDocument()
+    expect(within(card).getByText('Ensomhet')).toBeInTheDocument()
+    expect(within(card).getByText('Analyse per funn (2)')).toBeInTheDocument()
+    expect(screen.getByText('3 dokumenter · 2 med funn · 2 resultater')).toBeInTheDocument()
+
+    // Report links point at the build-time API base (not the Settings server; audit H6).
+    const docx = within(card).getByRole('link', { name: 'Last ned rapport (.docx)' })
+    expect(docx).toHaveAttribute('href', `${fx.API_BASE}/aggregate/report/${fx.aggregateJobId}`)
+    expect(within(card).getByRole('link', { name: 'Last ned PDF' }))
+      .toHaveAttribute('href', `${fx.API_BASE}/aggregate/report/${fx.aggregateJobId}?format=pdf`)
+
+    // Saved in the log.
+    const stored = JSON.parse(window.localStorage.getItem('digiung_lab.history'))
+    expect(stored[0]).toMatchObject({ mode: 'aggregate', queryType: 'free', index: 'ungdata', question: 'Hva med skjermtid?' })
+    expect(screen.getByRole('button', { name: 'Analyser' })).toBeInTheDocument()
+  })
+
+  it('sends active filters joined with ";" and n_personas only for Personas', async () => {
+    let started = null
+    server.use(http.post(api('/aggregate/stream'), async ({ request }) => {
+      started = await request.json()
+      return HttpResponse.json({ job_id: fx.aggregateJobId })
+    }))
+    const { user } = await renderApp()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Analyser' })).toBeEnabled())
+    await user.click(screen.getByRole('button', { name: /^Personas/ }))
+    await user.click(screen.getByRole('button', { name: 'Analyser' }))
+    await waitFor(() => expect(started).not.toBeNull())
+    expect(started).toMatchObject({ query_type: 'personas', n_personas: 3, question: '' })
+    expect(started.filters).toBeUndefined()
+    await screen.findByText(/dokumenter · 2 med funn/, {}, POLL_WAIT)
+  })
+
+  it('shows the cancellation when the user presses "Avbryt"', async () => {
+    let cancelled = false
+    let cancelUrl = null
+    server.use(
+      http.get(api('/aggregate/stream/:jobId'), ({ request }) => {
+        const last = Number(new URL(request.url).searchParams.get('last'))
+        if (!cancelled) return HttpResponse.json({ status: 'running', events: [], total: last })
+        return HttpResponse.json({ status: 'cancelled', events: [{ event: 'cancelled', message: 'Avbrutt av bruker' }], total: last + 1 })
+      }),
+      http.post(api('/aggregate/cancel/:jobId'), ({ request }) => {
+        cancelled = true
+        cancelUrl = new URL(request.url).pathname
+        return HttpResponse.json({ ok: true, status: 'cancelling' })
+      }),
+    )
+    const { user } = await renderApp()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Analyser' })).toBeEnabled())
+    await user.click(screen.getByRole('button', { name: 'Analyser' }))
+    // Wait until the job id is known, i.e. the first poll has happened.
+    await new Promise(r => setTimeout(r, 700))
+    await user.click(screen.getByRole('button', { name: 'Avbryt' }))
+    expect(await screen.findByText('Avbrutt: Avbrutt av bruker', {}, POLL_WAIT)).toBeInTheDocument()
+    expect(cancelUrl).toBe(`/aggregate/cancel/${fx.aggregateJobId}`)
+    expect(screen.queryByText('kjører…')).not.toBeInTheDocument()
+    expect(window.localStorage.getItem('digiung_lab.history')).toBeNull()
+  })
+
+  it('reports an "error" event from the job', async () => {
+    server.use(http.get(api('/aggregate/stream/:jobId'), () => HttpResponse.json({
+      status: 'error', events: [{ event: 'error', message: 'LLM utilgjengelig' }], total: 1,
+    })))
+    const { user } = await renderApp()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Analyser' })).toBeEnabled())
+    await user.click(screen.getByRole('button', { name: 'Analyser' }))
+    expect(await screen.findByText('Feil: LLM utilgjengelig', {}, POLL_WAIT)).toBeInTheDocument()
+    expect(screen.queryByText('kjører…')).not.toBeInTheDocument()
+  })
+
+  it('current behaviour: a 503 on start shows the raw error code, not the server message (audit M1)', async () => {
+    server.use(http.post(api('/aggregate/stream'), () => HttpResponse.json({
+      error: 'server_not_ready', ready: false, status: 'loading', message: 'Laster dokumentbanker…',
+    }, { status: 503 })))
+    const { user } = await renderApp()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Analyser' })).toBeEnabled())
+    await user.click(screen.getByRole('button', { name: 'Analyser' }))
+    expect(await screen.findByText('Nettverksfeil: server_not_ready')).toBeInTheDocument()
+  })
+
+  it('current behaviour: a network error while polling marks the run failed', async () => {
+    server.use(http.get(api('/aggregate/stream/:jobId'), () => HttpResponse.error()))
+    const { user } = await renderApp()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Analyser' })).toBeEnabled())
+    await user.click(screen.getByRole('button', { name: 'Analyser' }))
+    expect(await screen.findByText(/^Nettverksfeil: /, {}, POLL_WAIT)).toBeInTheDocument()
+    expect(screen.queryByText('kjører…')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Analyser' })).toBeInTheDocument()
+  })
+
+  // Audit H2: a non-OK poll (job gone after a restart, 502 from the front end)
+  // breaks the loop but leaves the placeholder card loading forever, with no
+  // way to dismiss it.
+  it('current behaviour (H2): a 404 while polling leaves the card stuck in "kjører…"', async () => {
+    server.use(http.get(api('/aggregate/stream/:jobId'), () => HttpResponse.json({ error: 'Job not found' }, { status: 404 })))
+    const { user } = await renderApp()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Analyser' })).toBeEnabled())
+    await user.click(screen.getByRole('button', { name: 'Analyser' }))
+    // The run itself ends (the button comes back)...
+    await screen.findByRole('button', { name: 'Analyser' }, POLL_WAIT)
+    // ...but the card still says it is running and cannot be dismissed.
+    const card = resultCard()
+    expect(within(card).getByText('kjører…')).toBeInTheDocument()
+    expect(within(card).queryByRole('button', { name: 'Fjern resultatet fra visningen' })).not.toBeInTheDocument()
+    expect(screen.getByText('Analyserer dokumenter — dette tar 1–3 min…')).toBeInTheDocument()
+  })
+
+  it.fails('desired (H2): a 404 while polling ends the run with an error', async () => {
+    server.use(http.get(api('/aggregate/stream/:jobId'), () => HttpResponse.json({ error: 'Job not found' }, { status: 404 })))
+    const { user } = await renderApp()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Analyser' })).toBeEnabled())
+    await user.click(screen.getByRole('button', { name: 'Analyser' }))
+    await screen.findByRole('button', { name: 'Analyser' }, POLL_WAIT)
+    expect(within(resultCard()).queryByText('kjører…')).not.toBeInTheDocument()
+  })
+
+  it('dismissing a finished result removes the card but keeps the log entry', async () => {
+    const { user } = await renderApp()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Analyser' })).toBeEnabled())
+    await user.click(screen.getByRole('button', { name: 'Analyser' }))
+    await screen.findByText('Økt skjermtid', {}, POLL_WAIT)
+    await user.click(within(resultCard()).getByRole('button', { name: 'Fjern resultatet fra visningen' }))
+    expect(screen.queryByText('Aggregert analyse')).not.toBeInTheDocument()
+    expect(screen.getByText('Klar til å analysere på tvers av dokumentene')).toBeInTheDocument()
+    expect(JSON.parse(window.localStorage.getItem('digiung_lab.history'))).toHaveLength(1)
+  })
+})
