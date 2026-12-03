@@ -95,3 +95,8 @@ export async function fetchWithRetry(url, options, { attempts = 5, onWait } = {}
   }
   return null
 }
+
+// Options for a request that sends a JSON body.
+export function jsonRequest(method, body) {
+  return { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
+}

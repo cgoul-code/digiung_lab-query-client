@@ -1,5 +1,5 @@
-import { describe, it, expect, vi } from 'vitest'
 import { ApiError, fetchWithRetry } from '../../api/client.js'
+import { describe, it, expect, vi } from 'vitest'
 
 const status = (s) => new Response('', { status: s })
 

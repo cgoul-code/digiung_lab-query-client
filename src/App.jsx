@@ -1,7 +1,14 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { POLL_RETRY_DELAYS, PollFailed } from './api/aggregate.js'
+import {
+  cancelAggregate, POLL_RETRY_DELAYS, pollAggregate, PollFailed, querySkill, startAggregate,
+} from './api/aggregate.js'
+import {
+  fetchBankLabels, fetchBankSkills, fetchExampleQuestions, fetchFilterOptions, fetchHealth,
+  fetchIndexes, fetchIndexQueryTypes, fetchQueryTypes,
+} from './api/catalog.js'
 import { ApiError, apiFetch, fetchWithRetry, readJson } from './api/client.js'
 import { webserverEndPoint } from './api/config.js'
+import { fetchAuthMe, fetchHistory, fetchMe, saveHistory } from './api/history.js'
 import { ADD_DOC_HELP, APP_INFO, PARAM_INFO, REINDEX_INFO } from './content/copy.js'
 import { EXAMPLE_QUESTIONS, MAX_EXAMPLE_QUESTIONS } from './content/examples.js'
 import {
@@ -2722,7 +2729,7 @@ function ExampleQuestions({ server, indexName, onChanged }) {
 
   useEffect(() => {
     let cancelled = false
-    apiFetch(`${base}/admin/example-questions`)
+    fetchExampleQuestions(base)
       .then(readJson)
       .then(map => {
         if (cancelled) return
@@ -5159,7 +5166,7 @@ function AnalysisAdmin({ server, indexes, currentIndex, onBackToSearch, onChange
 
   const loadBankMap = useCallback(async () => {
     try {
-      const res = await apiFetch(`${base}/admin/index-query-types`)
+      const res = await fetchIndexQueryTypes(base)
       const map = res.ok ? (await readJson(res)) : {}
       setBankMap(map)
     } catch { setBankMap({}) }
@@ -5957,12 +5964,12 @@ export default function App() {
       let user = null
       let serverBacked = false
       try {
-        const r = await apiFetch(`${base}/me`, { cache: 'no-store' })
+        const r = await fetchMe(base)
         if (r.ok) { const u = (await readJson(r)).user; if (u) { user = u; serverBacked = true } }
       } catch { /* auth off or unreachable */ }
       if (!user) {
         try {
-          const r = await apiFetch('/.auth/me', { cache: 'no-store' })
+          const r = await fetchAuthMe()
           if (r.ok) { const cp = (await readJson(r)).clientPrincipal; if (cp?.userDetails) user = cp.userDetails }
         } catch { /* no SWA auth */ }
       }
@@ -5973,7 +5980,7 @@ export default function App() {
       let list = loadHistory(user)
       if (serverBacked) {
         try {
-          const r = await apiFetch(`${base}/history`, { cache: 'no-store' })
+          const r = await fetchHistory(base)
           if (r.ok) {
             const srv = (await readJson(r)).history
             if (Array.isArray(srv)) { list = srv; persistHistory(srv, user) }
@@ -5990,10 +5997,7 @@ export default function App() {
   const syncServer = useCallback((list) => {
     if (!serverSyncRef.current) return
     const base = server.replace(/\/$/, '')
-    apiFetch(`${base}/history`, {
-      method: 'PUT', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ history: list }),
-    }).catch(() => {})
+    saveHistory(base, list).catch(() => {})
   }, [server])
 
   const saveConversation = useCallback((entry) => {
@@ -6161,7 +6165,7 @@ export default function App() {
     if (!index) { setBankSkills([]); setBankSkillsFor(index); return }
     let list = null
     try {
-      const res = await apiFetch(`${server.replace(/\/$/, '')}/skills?index_name=${encodeURIComponent(index)}`)
+      const res = await fetchBankSkills(server.replace(/\/$/, ''), index)
       list = await readJson(res)
     } catch { list = null }
     if (selectedIndexRef.current !== index) return   // a newer bank's list is on its way
@@ -6222,8 +6226,7 @@ export default function App() {
   // filter selection intact — only the available options are refreshed.
   const refreshFilters = useCallback((signal) => {
     const base = server.replace(/\/$/, '')
-    const qs   = selectedIndex ? `?index_name=${encodeURIComponent(selectedIndex)}` : ''
-    return apiFetch(`${base}/document-store/filter-options${qs}`, signal ? { signal } : undefined)
+    return fetchFilterOptions(base, selectedIndex, signal)
       .then(readJson)
       .then(({ _entries = [], ...fields }) => { setEntries(_entries); setOptions(fields); setOptionsErr('') })
       .catch(err => { if (err.name !== 'AbortError') setOptionsErr('Kunne ikke laste filtervalg fra serveren') })
@@ -6244,7 +6247,7 @@ export default function App() {
 
   const refreshExamples = useCallback(() => {
     const base = server.replace(/\/$/, '')
-    return apiFetch(`${base}/admin/example-questions`)
+    return fetchExampleQuestions(base)
       .then(readJson)
       .then(map => { registerExampleQuestions(map); setExamplesVersion(v => v + 1) })
       .catch(() => {})
@@ -6252,7 +6255,7 @@ export default function App() {
 
   const refreshQueryTypes = useCallback(() => {
     const base = server.replace(/\/$/, '')
-    return apiFetch(`${base}/query-types`)
+    return fetchQueryTypes(base)
       .then(readJson)
       .then(defs => { registerQueryTypes(defs); setQueryTypeDefs(defs); setCatalogErr('') })
       // Say so rather than carrying on: swallowing this used to leave
@@ -6264,7 +6267,7 @@ export default function App() {
   // can decide which types a (newly created) index actually exposes.
   const refreshIndexQueryTypes = useCallback(() => {
     const base = server.replace(/\/$/, '')
-    return apiFetch(`${base}/admin/index-query-types`)
+    return fetchIndexQueryTypes(base)
       .then(readJson)
       .then(map => {
         const m = map && typeof map === 'object' ? map : {}
@@ -6284,7 +6287,7 @@ export default function App() {
     // The analysetype is no longer restored here: it needs the malkatalog as
     // well, and these calls land in whatever order the network gives them.
     // The effect above does it once both are in.
-    apiFetch(`${base}/indexes`)
+    fetchIndexes(base)
       .then(readJson)
       .then(list => {
         setIndexesErr('')
@@ -6303,7 +6306,7 @@ export default function App() {
     refreshQueryTypes()
     refreshExamples()
     // Without labels every bank shows its key, so a failure here is cosmetic.
-    apiFetch(`${base}/bank-labels`)
+    fetchBankLabels(base)
       .then(readJson)
       .then(map => setBankLabels(map && typeof map === 'object' ? map : {}))
       .catch(() => {})
@@ -6324,7 +6327,7 @@ export default function App() {
     let timer = null
     const poll = async () => {
       try {
-        const r = await apiFetch(`${base}/health`, { cache: 'no-store' })
+        const r = await fetchHealth(base)
         // A loading server answers 503 with the same JSON body.
         const d = await readJson(r).catch(e => { if (e.data) return e.data; throw e })
         if (cancelled) return
@@ -6427,7 +6430,7 @@ export default function App() {
     }
     if (jobId) {
       try {
-        await apiFetch(`${server.replace(/\/$/, '')}/aggregate/cancel/${jobId}`, { method: 'POST' })
+        await cancelAggregate(server.replace(/\/$/, ''), jobId)
       } catch { /* ignore */ }
     }
     setStatus('Avbryter…')
@@ -6480,11 +6483,7 @@ export default function App() {
         documents_visited: 0, documents_with_findings: 0,
       }, ...prev])
 
-      const res = await apiFetch(`${server.replace(/\/$/, '')}/aggregate/stream`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-        signal: controller.signal,
-      })
+      const res = await startAggregate(server.replace(/\/$/, ''), body, controller.signal)
       const { job_id } = await readJson(res)
       cancelRef.current.jobId = job_id
 
@@ -6499,7 +6498,7 @@ export default function App() {
         if (cancelRef.current.cancelled && failures) throw new DOMException('Avbrutt', 'AbortError')
         let poll
         try {
-          const pollRes = await apiFetch(`${server.replace(/\/$/, '')}/aggregate/stream/${job_id}?last=${last}`)
+          const pollRes = await pollAggregate(server.replace(/\/$/, ''), job_id, last)
           // The job store lives in server memory: a 404 means it is gone
           // (restart, or expired) and retrying cannot bring it back.
           if (pollRes.status === 404) {
@@ -6639,10 +6638,7 @@ export default function App() {
         body.filters = Object.fromEntries(Object.entries(filters).map(([k, vals]) => [k, vals.join(';')]))
       }
       if (priorTurns.length) body.history = priorTurns.map(t => ({ question: t.question, answer: t.answer }))
-      const res = await apiFetch(`${server.replace(/\/$/, '')}/skill/query`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body), signal: controller.signal,
-      })
+      const res = await querySkill(server.replace(/\/$/, ''), body, controller.signal)
       const data = await readJson(res)
       const result = { ...head, ...data, _loading: false }
       patch(result)
