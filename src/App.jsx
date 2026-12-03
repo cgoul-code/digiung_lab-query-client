@@ -20,36 +20,37 @@ import {
 import { ApiError, readJson } from './api/client.js'
 import { webserverEndPoint } from './api/config.js'
 import { fetchAuthMe, fetchHistory, fetchMe, saveHistory } from './api/history.js'
-import { BankLabelsContext, ServerContext, useBankName } from './app/contexts.js'
+import { BankLabelsContext, useBankName } from './app/contexts.js'
+import { TopBar } from './app/TopBar.jsx'
 import { AdminDrawer } from './components/AdminDrawer.jsx'
 import { AutoTextarea } from './components/AutoTextarea.jsx'
 import {
-  BubbleIcon, ChevronLeftIcon, ChevronRightIcon, PenIcon, PlusIcon, SettingsIcon, ThreadIcon,
-  TrashIcon, UserIcon,
+  BubbleIcon, ChevronLeftIcon, ChevronRightIcon, ThreadIcon, TrashIcon, UserIcon,
 } from './components/icons.jsx'
 import { InfoButton } from './components/InfoButton.jsx'
 import { ListLoading } from './components/ListLoading.jsx'
 import { LoadingDots } from './components/LoadingDots.jsx'
 import { Modal } from './components/Modal.jsx'
-import { SectionToggle } from './components/SectionToggle.jsx'
 import { StepSection } from './components/StepSection.jsx'
 import { Tag } from './components/Tag.jsx'
-import { ADD_DOC_HELP, APP_INFO, PARAM_INFO, REINDEX_INFO } from './content/copy.js'
+import { ADD_DOC_HELP, REINDEX_INFO } from './content/copy.js'
 import { EXAMPLE_QUESTIONS, MAX_EXAMPLE_QUESTIONS } from './content/examples.js'
-import { ADMIN_FIELDS, LANGUAGES, LIST_FILTERS, NO_LIST_FILTER, SOURCE_KINDS } from './content/fields.js'
+import { ADMIN_FIELDS, LIST_FILTERS, NO_LIST_FILTER, SOURCE_KINDS } from './content/fields.js'
 import {
   ANCHOR, DEFAULT_AGG_OPPDRAG, RISK_EXAMPLE, STRIPE_COLORS, WIZARD_STEPS,
 } from './content/templateWizard.js'
 import { adoptWizard } from './features/admin-templates/wizardModel.js'
-import { ActiveFilterTags } from './features/query/ActiveFilterTags.jsx'
 import { EmptyState } from './features/query/EmptyState.jsx'
-import { FilterPanel } from './features/query/FilterPanel.jsx'
-import { ParamSlider } from './features/query/ParamSlider.jsx'
+import { HealthBanner } from './features/query/HealthBanner.jsx'
 import { PromptsViewer } from './features/query/PromptsViewer.jsx'
-import { AggregateResultCard } from './features/results/aggregate/AggregateResultCard.jsx'
-import { QueryResultCard } from './features/results/QueryResultCard.jsx'
-import { SkillResultCard } from './features/results/skill/SkillResultCard.jsx'
-import { SkillSessionCard } from './features/results/skill/SkillSessionCard.jsx'
+import { QuestionHeader } from './features/query/QuestionHeader.jsx'
+import { QuestionInput } from './features/query/QuestionInput.jsx'
+import { RunModeOptions } from './features/query/RunModeOptions.jsx'
+import { RunSettingsDrawers } from './features/query/RunSettingsDrawers.jsx'
+import { RunToolbar } from './features/query/RunToolbar.jsx'
+import { SkillTiles } from './features/query/SkillTiles.jsx'
+import { TemplateTiles } from './features/query/TemplateTiles.jsx'
+import { ResultsList } from './features/results/ResultsList.jsx'
 import { downloadEntriesCsv } from './lib/csv.js'
 import { downloadText } from './lib/download.js'
 import { classifyPick, titleFromFilename } from './lib/files.js'
@@ -4999,75 +5000,17 @@ export default function App() {
       color: C.text,
     }}>
       {/* Top bar */}
-      <header style={{
-        position: 'sticky', top: 0, zIndex: 50,
-        background: C.headerBg, backdropFilter: 'blur(8px)',
-        borderBottom: `1px solid ${C.border}`,
-      }}>
-        <div style={{ maxWidth: 1440, margin: '0 auto', padding: '12px 32px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-            {/* A page with a folded corner, checked: documents, and the
-                analysis run across them. Two strokes, so it stays legible at 32px. */}
-            <div style={{
-              width: 32, height: 32, borderRadius: 8, flexShrink: 0,
-              background: `linear-gradient(135deg, ${C.accent}, #60A5FA)`,
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-            }}>
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff"
-                strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M13.5 3.5H8A2 2 0 0 0 6 5.5v13a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V8z" />
-                <path d="M13.5 3.5V8H18" />
-                <path d="M9.5 13.8l1.9 1.9L15 12" />
-              </svg>
-            </div>
-            <div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <div style={{ fontSize: 16, fontWeight: 600, color: C.text, lineHeight: 1.2 }}>DokumentLab</div>
-                <InfoButton
-                  title={APP_INFO.title}
-                  paragraphs={APP_INFO.paragraphs}
-                  steps={APP_INFO.steps}
-                  footnote={APP_INFO.footnote}
-                />
-              </div>
-              <div style={{ fontSize: 13, color: C.textMute, lineHeight: 1.2 }}>Hele samlingen, dokument for dokument</div>
-            </div>
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            {indexes.length > 0 && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, ...lockedWhile(loading) }} inert={loading || undefined} aria-disabled={loading || undefined}>
-                <span style={{ fontSize: 12, color: C.textFaint }}>Dokumentbank:</span>
-                <select
-                  value={selectedIndex}
-                  disabled={loading}
-                  onChange={e => {
-                    selectedIndexRef.current = e.target.value
-                    setSelectedIndex(e.target.value)
-                    // Switching index always proposes "Fri analyse" first.
-                    setQueryType('free')
-                  }}
-                  style={{
-                    padding: '6px 10px', fontSize: 13, fontFamily: 'inherit',
-                    border: `1px solid ${C.border}`, borderRadius: 8,
-                    background: C.surface, color: C.text, cursor: 'pointer',
-                  }}>
-                  {indexes.map(name => <option key={name} value={name}>{bankLabels[name] || name}</option>)}
-                </select>
-              </div>
-            )}
-            <button
-              onClick={() => setSettingsOpen(true)}
-              title="Innstillinger"
-              aria-haspopup="dialog"
-              style={{
-                padding: '7px 9px', borderRadius: 8, border: `1px solid ${C.border}`,
-                background: settingsOpen ? C.accentBg : C.surface, cursor: 'pointer', fontSize: 15,
-                color: settingsOpen ? C.accent : C.textMute, lineHeight: 1,
-              }}
-            ><SettingsIcon /></button>
-          </div>
-        </div>
-      </header>
+      <TopBar
+        indexes={indexes}
+        loading={loading}
+        selectedIndex={selectedIndex}
+        selectedIndexRef={selectedIndexRef}
+        setSelectedIndex={setSelectedIndex}
+        setQueryType={setQueryType}
+        bankLabels={bankLabels}
+        setSettingsOpen={setSettingsOpen}
+        settingsOpen={settingsOpen}
+      />
 
       <div style={{ display: 'flex', alignItems: 'flex-start' }}>
         <ConversationSidebar
@@ -5164,289 +5107,90 @@ export default function App() {
         )}
 
         {/* Index-load readiness banner — querying is blocked until ready */}
-        {health.state !== 'ready' && (
-          <div style={{
-            ...card, padding: '0.9rem 1.25rem', marginBottom: 16,
-            border: `1px solid ${health.state === 'error' ? C.danger : C.borderHi}`,
-            background: health.state === 'error' ? C.dangerBg : C.accentBg,
-          }}>
-            <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 4,
-              color: health.state === 'error' ? C.danger : C.text }}>
-              {health.state === 'error' ? 'Serveren er ikke klar'
-                : health.state === 'connecting' ? 'Serveren starter opp…'
-                : 'Laster inn dokumentbanker…'}
-            </div>
-            <div style={{ fontSize: 13, color: C.textMute }}>
-              {health.message || (health.state === 'error'
-                ? 'Kunne ikke laste alle dokumentbankene.'
-                : 'Venter på at alle dokumentbanker er lastet inn før analyse kan kjøres.')}
-            </div>
-            {health.expected.length > 0 && (
-              <div style={{ fontSize: 12, color: C.textFaint, marginTop: 6 }}>
-                {health.loaded.length}/{health.expected.length} dokumentbanker lastet
-                {(() => {
-                  const remaining = health.expected.filter(
-                    n => !health.loaded.includes(n) && !(health.failed || {})[n])
-                  return remaining.length > 0 ? ` · gjenstår: ${remaining.join(', ')}` : ''
-                })()}
-                {Object.keys(health.failed || {}).length > 0 &&
-                  ` · feilet: ${Object.keys(health.failed).join(', ')}`}
-              </div>
-            )}
-          </div>
-        )}
+        <HealthBanner health={health} />
         {/* Analysetype */}
         <div style={{ marginBottom: 16, ...lockedWhile(loading) }} inert={loading || undefined} aria-disabled={loading || undefined}>
-          {!availableQueryTypes ? (
-            <div style={{
-              padding: '12px 14px', borderRadius: 10, fontSize: 13, lineHeight: 1.5,
-              border: `1px solid ${queryTypesErr ? C.danger : C.border}`,
-              background: queryTypesErr ? C.dangerBg : C.surface,
-              color: queryTypesErr ? C.danger : C.textMute,
-            }}>
-              {queryTypesErr
-                ? `${queryTypesErr} Last siden på nytt — hvilke maler banken tilbyr kan ikke vises uten.`
-                : <>Henter analysemaler<LoadingDots /></>}
-            </div>
-          ) : (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }}>
-            {availableQueryTypes.map(qt => {
-              const active = !activeSkill && queryType === qt.key
-              // A template made here can be edited; a built-in is read-only, and
-              // the server says which is which.
-              const cfg = queryTypeDefs[qt.key]
-              const editable = !!cfg?.custom && !cfg?.builtin
-              return (
-                // The card is a button, so the pencil has to sit beside it
-                // rather than inside it.
-                <div key={qt.key} style={{ position: 'relative', display: 'flex' }}>
-                  <button disabled={loading} onClick={() => { setQueryType(qt.key); setActiveSkill('') }} style={{
-                    flex: 1, minWidth: 0,
-                    padding: '16px', borderRadius: 12, cursor: 'pointer', textAlign: 'left',
-                    border: `1px solid ${C.border}`,
-                    boxShadow: active ? `inset 0 0 0 1px ${C.accent}` : 'none',
-                    background: active ? C.accentBg : C.surface,
-                    fontFamily: 'inherit', transition: 'background-color .15s ease-out, box-shadow .15s ease-out',
-                  }}>
-                    <div style={{ fontSize: 14, fontWeight: 500, color: C.text, marginBottom: 4, paddingRight: editable ? 48 : 20 }}>{qt.label}</div>
-                    <div style={{ fontSize: 13, color: C.textMute, lineHeight: 1.45 }}>{qt.description}</div>
-                  </button>
-                  <div aria-hidden="true" style={{
-                    position: 'absolute', top: 16, right: 16,
-                    width: 8, height: 8, borderRadius: 99,
-                    background: active ? C.accent : 'transparent',
-                    border: `1px solid ${active ? C.accent : C.borderHi}`,
-                  }} />
-                  {editable && (
-                    <button
-                      disabled={loading}
-                      onClick={() => openTemplateEditor(qt.key)}
-                      title={`Rediger «${qt.label}»`}
-                      aria-label={`Rediger analysemalen ${qt.label}`}
-                      style={{
-                        position: 'absolute', top: 12, right: 32,
-                        border: `1px solid ${C.border}`, background: C.bg, color: C.textMute,
-                        borderRadius: 6, width: 22, height: 22, lineHeight: 0,
-                        cursor: 'pointer', padding: 0,
-                        display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                      }}><PenIcon /></button>
-                  )}
-                </div>
-              )
-            })}
-          </div>
-          )}
-          {bankSkills.length > 0 && (
-            <>
-              <div style={{ ...metaLabel, margin: '16px 0 8px' }}>Skills — raskt svar fra ett søk i hele banken</div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }}>
-                {bankSkills.map(s => {
-                  const active = activeSkill === s.key
-                  return (
-                    <div key={s.key} style={{ position: 'relative', display: 'flex' }}>
-                      <button disabled={loading} onClick={() => setActiveSkill(s.key)} style={{
-                        flex: 1, minWidth: 0,
-                        padding: '16px', borderRadius: 12, cursor: 'pointer', textAlign: 'left',
-                        border: `1px dashed ${C.borderHi}`,
-                        boxShadow: active ? `inset 0 0 0 1px ${C.accent}` : 'none',
-                        background: active ? C.accentBg : C.surface, fontFamily: 'inherit',
-                        transition: 'background-color .15s ease-out, box-shadow .15s ease-out',
-                      }}>
-                        <div style={{ fontSize: 14, fontWeight: 500, color: C.text, marginBottom: 4, paddingRight: 30 }}>{s.label}</div>
-                        <div style={{ fontSize: 13, color: C.textMute, lineHeight: 1.45 }}>{s.description}</div>
-                      </button>
-                      <button
-                        onClick={() => openSkillEditor(s.key)}
-                        title={`Rediger «${s.label}»`}
-                        aria-label={`Rediger skillen ${s.label}`}
-                        style={{
-                          position: 'absolute', top: 12, right: 12,
-                          border: `1px solid ${C.border}`, background: C.bg, color: C.textMute,
-                          borderRadius: 6, width: 22, height: 22, lineHeight: 0,
-                          cursor: 'pointer', padding: 0,
-                          display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                        }}><PenIcon /></button>
-                    </div>
-                  )
-                })}
-              </div>
-            </>
-          )}
-          {activeSkill && (
-          <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, marginTop: 12, cursor: skillIsDialog ? 'default' : 'pointer', ...lockedWhile(loading) }} inert={loading || undefined} aria-disabled={loading || undefined}>
-            <input type="checkbox" checked={chatOn} disabled={skillIsDialog} onChange={e => setSkillChat(e.target.checked)} style={{ marginTop: 3 }} />
-            <span>
-              <span style={{ fontSize: 13, color: C.text }}>
-                {skillIsDialog ? 'Dialog — skillen husker samtalen og kan spørre tilbake' : 'Samtalemodus — still oppfølgingsspørsmål'}
-              </span>
-              <span style={{ display: 'block', fontSize: 12, color: C.textMute, lineHeight: 1.5 }}>
-                {skillIsDialog
-                  ? 'Denne skillen er dialogbasert: svarene samles i én samtale, og den stiller oppklarende spørsmål når den trenger det. Start en ny samtale når du bytter tema.'
-                  : 'Svarene samles i én samtale, og skillen husker det som er spurt og svart når du spør videre. Start en ny samtale når du bytter tema. Uten dette er hvert spørsmål et nytt, frittstående søk.'}
-              </span>
-            </span>
-          </label>
-          )}
-          {!activeSkill && (
-          <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, marginTop: 12, cursor: 'pointer' }}>
-            <input type="checkbox" checked={includeAggregate} onChange={e => setIncludeAggregate(e.target.checked)} style={{ marginTop: 3 }} />
-            <span>
-              <span style={{ fontSize: 13, color: C.text }}>Slå sammen funn til én liste på tvers av dokumentene</span>
-              <span style={{ display: 'block', fontSize: 12, color: C.textMute, lineHeight: 1.5 }}>
-                Funn som går igjen i flere dokumenter slås sammen til en samlet liste.
-                Uten dette får du kun analysen av hvert dokument for seg — det går raskere.
-              </span>
-            </span>
-          </label>
-          )}
+          <TemplateTiles
+            availableQueryTypes={availableQueryTypes}
+            queryTypesErr={queryTypesErr}
+            activeSkill={activeSkill}
+            queryType={queryType}
+            queryTypeDefs={queryTypeDefs}
+            loading={loading}
+            setQueryType={setQueryType}
+            setActiveSkill={setActiveSkill}
+            openTemplateEditor={openTemplateEditor}
+          />
+          <SkillTiles
+            bankSkills={bankSkills}
+            activeSkill={activeSkill}
+            loading={loading}
+            setActiveSkill={setActiveSkill}
+            openSkillEditor={openSkillEditor}
+          />
+          <RunModeOptions
+            activeSkill={activeSkill}
+            skillIsDialog={skillIsDialog}
+            loading={loading}
+            chatOn={chatOn}
+            setSkillChat={setSkillChat}
+            includeAggregate={includeAggregate}
+            setIncludeAggregate={setIncludeAggregate}
+          />
         </div>
 
         {/* Search input — large, prominent */}
         <div style={{ ...card, padding: '1rem 1.25rem', marginBottom: 14 }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 6, ...lockedWhile(loading) }} inert={loading || undefined} aria-disabled={loading || undefined}>
-            <label htmlFor="analysis-question" style={{ ...metaLabel }}>Spørsmål til dokumentene</label>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <label htmlFor="analysis-language" style={{ ...metaLabel }}>Svarspråk</label>
-              <select
-                id="analysis-language"
-                value={language}
-                onChange={e => setLanguage(e.target.value)}
-                style={{
-                  padding: '4px 8px', borderRadius: 8,
-                  border: `1px solid ${C.borderHi}`, background: C.surface,
-                  fontSize: 12.5, color: C.text, fontFamily: 'inherit', cursor: 'pointer',
-                }}>
-                {LANGUAGES.map(l => <option key={l.code} value={l.code}>{l.label}</option>)}
-              </select>
-            </div>
-          </div>
-          <div style={{ display: 'flex', gap: 10 }}>
-            <div style={{ flex: 1, position: 'relative', display: 'flex', ...lockedWhile(loading) }} inert={loading || undefined} aria-disabled={loading || undefined}>
-              <input
-                id="analysis-question"
-                value={question}
-                onChange={e => setQuestion(e.target.value)}
-                onKeyDown={e => e.key === 'Enter' && !loading && runQuery()}
-                placeholder={placeholder}
-                style={{
-                  flex: 1, padding: '12px 16px', borderRadius: 10,
-                  border: `1px solid ${C.borderHi}`, background: C.surface,
-                  fontSize: 15, outline: 'none', fontFamily: 'inherit', color: C.text,
-                  transition: 'border-color .15s ease-out, box-shadow .15s ease-out',
-                }}
-                onFocus={e => {
-                  e.target.style.borderColor = C.accent
-                  e.target.style.boxShadow = `0 0 0 3px ${C.accentSoft}`
-                }}
-                onBlur={e => {
-                  e.target.style.borderColor = C.borderHi
-                  e.target.style.boxShadow = 'none'
-                }}
-              />
-            </div>
-            <button onClick={() => runQuery()} disabled={loading || health.state !== 'ready'} style={{
-              padding: '12px 24px', borderRadius: 10, border: 'none',
-              background: loading || health.state !== 'ready' ? C.borderHi : C.accent,
-              color: C.onAccent, cursor: loading || health.state !== 'ready' ? 'not-allowed' : 'pointer',
-              fontSize: 15, fontWeight: 500, whiteSpace: 'nowrap', fontFamily: 'inherit',
-              minWidth: 110,
-            }}>
-              {loading ? <LoadingDots /> : openSkillSession ? 'Spør videre' : activeSkill ? 'Spør' : 'Analyser'}
-            </button>
-            {openSkillSession && !loading && (
-              <button onClick={newSkillSession} title="Avslutt samtalen og begynn på nytt — den ligger fortsatt i samtaleloggen" style={{
-                padding: '12px 16px', borderRadius: 10,
-                border: `1px solid ${C.borderHi}`, background: C.surface, color: C.text,
-                cursor: 'pointer', fontSize: 14, fontWeight: 600, whiteSpace: 'nowrap', fontFamily: 'inherit',
-              }}>
-                <PlusIcon size={14} /> Ny samtale
-              </button>
-            )}
-            {loading && (
-              <button onClick={cancelRun} style={{
-                padding: '12px 18px', borderRadius: 10,
-                border: `1px solid ${C.danger}`, background: C.surface, color: C.danger,
-                cursor: 'pointer', fontSize: 14, fontWeight: 600, whiteSpace: 'nowrap',
-                fontFamily: 'inherit',
-              }}>
-                Avbryt
-              </button>
-            )}
-          </div>
+          <QuestionHeader loading={loading} language={language} setLanguage={setLanguage} />
+          <QuestionInput
+            loading={loading}
+            question={question}
+            setQuestion={setQuestion}
+            runQuery={runQuery}
+            placeholder={placeholder}
+            health={health}
+            openSkillSession={openSkillSession}
+            activeSkill={activeSkill}
+            newSkillSession={newSkillSession}
+            cancelRun={cancelRun}
+          />
 
           {/* Options row: filters + advanced */}
-          <div style={{ display: 'flex', gap: 18, marginTop: 14, flexWrap: 'wrap' }}>
-            <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', ...lockedWhile(loading) }} inert={loading || undefined} aria-disabled={loading || undefined}>
-              <SectionToggle open={filtersOpen} onToggle={() => setFiltersOpen(p => !p)} label="Filtre" badge={activeCount} />
-              <SectionToggle open={advancedOpen} onToggle={() => setAdvancedOpen(p => !p)} label="Analysedybde" />
-              <SectionToggle open={promptsOpen} onToggle={() => setPromptsOpen(p => !p)} label="Se instruksjonene" />
-            </div>
-            {/* Outside the locked area: run progress and errors must stay
-                readable for screen readers while a run is active. */}
-            {status && (
-              <div ref={statusRef} tabIndex={-1} role="status" aria-live="polite" style={{
-                marginLeft: 'auto',
-                fontSize: 12,
-                color: statusErr ? C.danger : C.textMute,
-                background: statusErr ? C.dangerBg : C.bg,
-                padding: '4px 10px', borderRadius: 6,
-                border: `1px solid ${statusErr ? C.danger : C.border}`,
-                maxWidth: 480, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-              }}>
-                {status}
-              </div>
-            )}
-          </div>
+          <RunToolbar
+            loading={loading}
+            filtersOpen={filtersOpen}
+            setFiltersOpen={setFiltersOpen}
+            activeCount={activeCount}
+            advancedOpen={advancedOpen}
+            setAdvancedOpen={setAdvancedOpen}
+            promptsOpen={promptsOpen}
+            setPromptsOpen={setPromptsOpen}
+            status={status}
+            statusRef={statusRef}
+            statusErr={statusErr}
+          />
 
           {/* Filters and analysis depth apply to the next run, so they are
               locked while one is active. */}
-          <div style={lockedWhile(loading) || undefined} inert={loading || undefined} aria-disabled={loading || undefined}>
-          {/* Filters drawer */}
-          {optionsErr && <div style={{ fontSize: 12, color: C.danger, marginTop: 6 }}>{optionsErr}</div>}
-          {filtersOpen && (
-            <FilterPanel
-              draft={draft}
-              onChangeDraft={handleDraftChange}
-              onApply={applyFilters}
-              onClear={clearFilters}
-              options={cascadingOptions}
-              entries={entries}
-            />
-          )}
-          <ActiveFilterTags filters={activeFilters} onRemoveValue={removeValue} />
-
-          {/* Analysedybde drawer */}
-          {advancedOpen && (
-            <div style={{ marginTop: 14, padding: '14px 16px', background: C.bg, border: `1px solid ${C.border}`, borderRadius: 10 }}>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 18 }}>
-                {queryType === 'personas' && (
-                  <ParamSlider label="Antall personas" min={1} max={8} step={1} value={nPersonas} onChange={setNPersonas} format={v => v} />
-                )}
-                <ParamSlider label="Chunks per doc" min={1} max={16} step={1} value={chunksPerDoc} onChange={setChunksPerDoc} format={v => v} info={PARAM_INFO.chunks_per_doc} />
-              </div>
-            </div>
-          )}
-          </div>
+          <RunSettingsDrawers
+            loading={loading}
+            optionsErr={optionsErr}
+            filtersOpen={filtersOpen}
+            draft={draft}
+            handleDraftChange={handleDraftChange}
+            applyFilters={applyFilters}
+            clearFilters={clearFilters}
+            cascadingOptions={cascadingOptions}
+            entries={entries}
+            activeFilters={activeFilters}
+            removeValue={removeValue}
+            advancedOpen={advancedOpen}
+            queryType={queryType}
+            nPersonas={nPersonas}
+            setNPersonas={setNPersonas}
+            chunksPerDoc={chunksPerDoc}
+            setChunksPerDoc={setChunksPerDoc}
+          />
 
           {/* Instructions drawer — sits below, as its own thing */}
           {promptsOpen && (
@@ -5460,23 +5204,15 @@ export default function App() {
         {results.length === 0 && !loading && (
           <EmptyState indexName={selectedIndex} onPick={q => runQuery(q)} />
         )}
-        <ServerContext.Provider value={server}>
-          {/* Keyed by id: new results are prepended, and an index key would hand
-              the old first card's UI state to the new one. Old log entries
-              without an id fall back to their position. */}
-          {results.map((data, i) =>
-            data._type === 'aggregate'
-              ? <AggregateResultCard key={data._id ?? `i${i}`} data={data} onDismiss={() => dismissResult(i)} />
-              : data._type === 'skill'
-                ? <SkillResultCard key={data._id ?? `i${i}`} data={data} onDismiss={() => dismissResult(i)} />
-              : data._type === 'skill_session'
-                ? <SkillSessionCard key={data._id} data={data}
-                    active={chatOn && data._id === skillSessionId}
-                    onNewSession={chatOn && data._id === skillSessionId ? newSkillSession : null}
-                    onDismiss={() => { dismissResult(i); if (data._id === skillSessionId) setSkillSessionId(null) }} />
-                : <QueryResultCard key={data._id ?? `i${i}`} data={data} onDismiss={() => dismissResult(i)} />
-          )}
-        </ServerContext.Provider>
+        <ResultsList
+          server={server}
+          results={results}
+          chatOn={chatOn}
+          skillSessionId={skillSessionId}
+          newSkillSession={newSkillSession}
+          dismissResult={dismissResult}
+          setSkillSessionId={setSkillSessionId}
+        />
 
       </div>
         </div>
