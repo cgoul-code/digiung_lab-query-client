@@ -44,8 +44,12 @@ export function ConversationSidebar({ open, onToggle, history, activeId, onSelec
 
   const pick = (entry) => {
     if (locked) return
-    onSelect(entry)
-    if (compact) onToggle()
+    if (!compact) { onSelect(entry); return }
+    // Close the drawer first: it puts the page's scroll position back as it
+    // closes, which would undo the scroll to the top that opening an entry
+    // does. The click's effects have run by the next frame.
+    onToggle()
+    requestAnimationFrame(() => onSelect(entry))
   }
   const content = (
     <>
@@ -75,7 +79,7 @@ export function ConversationSidebar({ open, onToggle, history, activeId, onSelec
           Loggen er låst mens analysen kjører.
         </div>
       )}
-      <div style={{ flex: 1, overflowY: 'auto', padding: '8px', ...lockedWhile(locked) }}
+      <div style={{ flex: 1, overflowY: 'auto', overscrollBehavior: 'contain', padding: '8px', ...lockedWhile(locked) }}
         inert={locked || undefined} aria-disabled={locked || undefined}>
         {history.length === 0 ? (
           <div style={{ fontSize: 12, color: C.textFaint, padding: '12px 8px', lineHeight: 1.5 }}>
