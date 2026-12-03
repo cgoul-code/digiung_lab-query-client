@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { ConversationSidebar } from '../features/history/ConversationSidebar.jsx'
 import { EmptyState } from '../features/query/EmptyState.jsx'
 import { HealthBanner } from '../features/query/HealthBanner.jsx'
@@ -88,6 +88,11 @@ export function App() {
     docCount: entries.length,
   })
 
+  // The samtale reopened from the logg, if that is the one open: continuing
+  // it was asked for, so failing to is an error (H7). A samtale started here
+  // just ends quietly when the user switches bank.
+  const reopenedSessionRef = useRef(null)
+
   // A skill switched off for this bank — or a bank without it — falls back to
   // the analysemaler. An open samtale with it cannot be continued; say so
   // rather than let the next question quietly start an analysis.
@@ -97,9 +102,12 @@ export function App() {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- drops a skill the bank no longer offers, as App always has
       setActiveSkill('')
       if (skillSessionId != null) {
+        const reopened = skillSessionId === reopenedSessionRef.current
         setSkillSessionId(null)
-        setStatusErr(true)
-        setStatus(`Skillen «${activeSkill}» er ikke slått på for denne dokumentbanken, så samtalen kan ikke fortsettes. Et nytt spørsmål starter en analyse.`)
+        setStatusErr(reopened)
+        setStatus(reopened
+          ? `Skillen «${activeSkill}» er ikke slått på for denne dokumentbanken, så samtalen kan ikke fortsettes. Et nytt spørsmål starter en analyse.`
+          : `Denne dokumentbanken har ikke skillen «${activeSkill}». Neste spørsmål starter en ny analyse.`)
       }
     }
   }, [bankSkills, bankSkillsFor, selectedIndex, activeSkill, skillSessionId, setSkillSessionId, setStatus, setStatusErr])
@@ -133,6 +141,7 @@ export function App() {
     }
     // A samtale picks up where it was left: the next question continues it.
     if (entry.result?._type === 'skill_session') {
+      reopenedSessionRef.current = entry.result._id
       setSkillSessionId(entry.result._id)
       setSkillChatState(true)
       try { localStorage.setItem('skillChat', '1') } catch { /* private window */ }

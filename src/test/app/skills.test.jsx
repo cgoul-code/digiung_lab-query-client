@@ -5,6 +5,7 @@ import { http, HttpResponse } from 'msw'
 import { server } from '../mocks/server.js'
 import * as fx from '../mocks/fixtures.js'
 import { renderApp } from '../renderApp.jsx'
+import { C } from '../../theme/theme.js'
 
 const api = (p) => `${fx.API_BASE}${p}`
 
@@ -165,5 +166,22 @@ describe('skills', () => {
     expect(sources).toHaveAttribute('aria-expanded', 'false')
     await user.click(cite)
     expect(sources).toHaveAttribute('aria-expanded', 'true')
+  })
+
+  // Review D #4: samtalemodus is on by default, so switching bank after one
+  // skill question must not read like an error.
+  it('switching to a bank without the skill after a samtale says so quietly', async () => {
+    const { user, bankSelect } = await renderApp()
+    await user.click(await screen.findByRole('button', { name: /^Oppsummering/ }))
+    await user.type(screen.getByLabelText('Spørsmål til dokumentene'), 'Hva med skjermtid?')
+    await user.click(screen.getByRole('button', { name: 'Spør' }))
+    await screen.findByText('Kort svar', { exact: true })
+
+    await user.selectOptions(bankSelect, 'velferd')
+    const note = await screen.findByText('Denne dokumentbanken har ikke skillen «oppsummer». Neste spørsmål starter en ny analyse.')
+    expect(screen.queryByText(/kan ikke fortsettes/)).not.toBeInTheDocument()
+    // Not in the error colours.
+    const danger = Object.assign(document.createElement('div'), { style: `color: ${C.danger}` }).style.color
+    expect(note.style.color).not.toBe(danger)
   })
 })
