@@ -1,15 +1,17 @@
 import { AutoTextarea } from '../../components/AutoTextarea.jsx'
 import { LoadingDots } from '../../components/LoadingDots.jsx'
+import { useNarrow } from '../../hooks/useMediaQuery.js'
 import { btn, inp } from '../../theme/styles.js'
 import { C, card, metaLabel } from '../../theme/theme.js'
 
 // «Enkel mal»: two instructions written by hand, or copied from another mal.
 export function SimpleTemplateForm({ form, setForm, types, suggest, suggesting, err, busy, create, setCreating, setErr }) {
+  const narrow = useNarrow()
   return (
     <div style={{ ...card, padding: '1rem 1.25rem', marginBottom: 16 }}>
       <div style={{ fontSize: 14, fontWeight: 600, color: C.text, marginBottom: 10 }}>Ny analysemal</div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px 14px', marginBottom: 12 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: narrow ? 'minmax(0, 1fr)' : '1fr 1fr', gap: '10px 14px', marginBottom: 12 }}>
         <div>
           <div style={{ ...metaLabel, marginBottom: 4 }}>Navn</div>
           <input value={form.label} onChange={e => setForm(f => ({ ...f, label: e.target.value }))}

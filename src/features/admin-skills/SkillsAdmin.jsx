@@ -6,6 +6,7 @@ import { readJson } from '../../api/client.js'
 import { useBankName } from '../../app/contexts.js'
 import { AutoTextarea } from '../../components/AutoTextarea.jsx'
 import { LoadingDots } from '../../components/LoadingDots.jsx'
+import { PanelCloseButton } from '../../components/PanelCloseButton.jsx'
 import { downloadText } from '../../lib/download.js'
 import { skillToMarkdown } from '../../lib/markdownExport.js'
 import { btn, inp } from '../../theme/styles.js'
@@ -116,12 +117,9 @@ export function SkillsAdmin({ server, indexes, currentIndex, onBackToSearch, onC
 
   return (
     <div>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 6 }}>
         <div style={{ fontSize: 20, fontWeight: 600, color: C.text }}>Administrer skills</div>
-        <button onClick={onBackToSearch} title="Lukk" aria-label="Lukk" style={{
-          border: `1px solid ${C.border}`, background: C.bg, color: C.textMute,
-          borderRadius: 8, width: 28, height: 28, fontSize: 17, lineHeight: 1, cursor: 'pointer',
-        }}>×</button>
+        <PanelCloseButton onClick={onBackToSearch} />
       </div>
       <div style={{ fontSize: 13, color: C.textMute, lineHeight: 1.6, marginBottom: 18 }}>
         En skill er en prompt som svarer på et spørsmål ut fra ett søk i hele dokumentbanken — raskere enn

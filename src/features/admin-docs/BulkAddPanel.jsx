@@ -138,7 +138,7 @@ export function BulkAddPanel({ server, indexName, entries, files, scanned, unsup
             {result.failed.map((f, i) => <li key={i}>{f.name}: {f.error}</li>)}
           </ul>
         )}
-        <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 }}>
           <button onClick={onClose} style={btn.primary}>Lukk</button>
         </div>
       </div>
@@ -216,7 +216,7 @@ export function BulkAddPanel({ server, indexName, entries, files, scanned, unsup
         </div>
       )}
 
-      <div style={{ display: 'flex', gap: 8 }}>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         <button onClick={run} disabled={!selectedFiles.length}
           style={{ ...btn.primary, ...(selectedFiles.length ? {} : { opacity: 0.5, cursor: 'not-allowed' }) }}>
           {selectedFiles.length

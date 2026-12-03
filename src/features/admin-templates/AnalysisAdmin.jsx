@@ -6,6 +6,7 @@ import {
 import { fetchIndexQueryTypes } from '../../api/catalog.js'
 import { readJson } from '../../api/client.js'
 import { useBankName } from '../../app/contexts.js'
+import { PanelCloseButton } from '../../components/PanelCloseButton.jsx'
 import { builtinQueryType } from '../../lib/registry.js'
 import { btn } from '../../theme/styles.js'
 import { C } from '../../theme/theme.js'
@@ -234,10 +235,7 @@ export function AnalysisAdmin({ server, indexes, currentIndex, onBackToSearch, o
     <div>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16, flexWrap: 'wrap', gap: 10 }}>
         <div style={{ fontSize: 20, fontWeight: 600, color: C.text }}>Administrer analysemaler</div>
-        <button onClick={onBackToSearch} title="Lukk" aria-label="Lukk" style={{
-          border: `1px solid ${C.border}`, background: C.bg, color: C.textMute,
-          borderRadius: 8, width: 28, height: 28, cursor: 'pointer', fontSize: 17, lineHeight: 1, flexShrink: 0,
-        }}>×</button>
+        <PanelCloseButton onClick={onBackToSearch} />
       </div>
 
       {!composing && (

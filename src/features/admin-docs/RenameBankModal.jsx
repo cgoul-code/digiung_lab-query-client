@@ -34,7 +34,7 @@ export function RenameBankModal({ renameOpen, renameBusy, setRenameOpen, bankNam
           analyser henger fortsatt sammen. Tomt felt gir banken nøkkelen som navn igjen.
         </div>
         {renameErr && <div style={{ fontSize: 12, color: C.danger, marginTop: 10 }}>{renameErr}</div>}
-        <div style={{ display: 'flex', gap: 8, marginTop: 18 }}>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 18 }}>
           <button type="submit" disabled={renameBusy} style={btn.primary}>
             {renameBusy ? <>Lagrer<LoadingDots /></> : 'Lagre'}
           </button>

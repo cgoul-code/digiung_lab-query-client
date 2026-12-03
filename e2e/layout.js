@@ -28,3 +28,22 @@ export async function expectTapTarget(locator, min = 44) {
   expect(box.height, 'touch target too low').toBeGreaterThanOrEqual(min - 0.5)
   expect(box.width, 'touch target too narrow').toBeGreaterThanOrEqual(min - 0.5)
 }
+
+// Every open dialog scrolls only up and down: nothing in it is wider than it is.
+export async function expectDialogsFit(page) {
+  const dialogs = await page.evaluate(() => [...document.querySelectorAll('[role=dialog]')]
+    .map(d => ({ label: d.getAttribute('aria-label'), scrollWidth: d.scrollWidth, clientWidth: d.clientWidth })))
+  for (const d of dialogs) {
+    expect(d.scrollWidth, `«${d.label}» scrolls sideways`).toBeLessThanOrEqual(d.clientWidth)
+  }
+}
+
+// The dialog covers the whole viewport.
+export async function expectFullScreen(locator) {
+  const box = await locator.boundingBox()
+  const { width, height } = await locator.page().evaluate(() => ({ width: innerWidth, height: innerHeight }))
+  expect(Math.round(box.x)).toBe(0)
+  expect(Math.round(box.y)).toBe(0)
+  expect(Math.round(box.width)).toBe(width)
+  expect(Math.round(box.height)).toBe(height)
+}

@@ -25,7 +25,7 @@ import { useCompact, useNarrow } from '../hooks/useMediaQuery.js'
 import { useSidebarOpen } from '../hooks/useSidebarOpen.js'
 import { useTheme } from '../hooks/useTheme.js'
 import { QUERY_TYPES } from '../lib/registry.js'
-import { lockedWhile } from '../theme/styles.js'
+import { lockedWhile, setTouchLayout } from '../theme/styles.js'
 import { C, card } from '../theme/theme.js'
 import { AdminPanels } from './AdminPanels.jsx'
 import { BankPicker } from './BankPicker.jsx'
@@ -37,6 +37,7 @@ export function App() {
   const [server, setServer] = useServerUrl()
   const compact = useCompact()
   const narrow = useNarrow()
+  setTouchLayout(narrow)
   const [sidebarOpen, setSidebarOpen] = useSidebarOpen(compact)
   const {
     settingsOpen, setSettingsOpen, closeSettings,

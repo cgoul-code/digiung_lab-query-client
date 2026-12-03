@@ -1,12 +1,14 @@
+import { useNarrow } from '../../../hooks/useMediaQuery.js'
 import { C } from '../../../theme/theme.js'
 
 // One row of a repeatable list, with the room its own controls need.
 // A card per concept: a term and a definition are too long for a table row, so
 // these keep a box each with the move and remove buttons in its header.
 export function RowShell({ children, title, onRemove, onUp, onDown }) {
+  const narrow = useNarrow()
   const mini = {
     border: `1px solid ${C.border}`, background: C.surface, color: C.textMute,
-    borderRadius: 6, width: 24, height: 24, cursor: 'pointer', fontSize: 12, lineHeight: 1, padding: 0,
+    borderRadius: 6, width: narrow ? 36 : 24, height: narrow ? 36 : 24, cursor: 'pointer', fontSize: 12, lineHeight: 1, padding: 0,
   }
   return (
     <div style={{

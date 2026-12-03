@@ -24,6 +24,13 @@ export function lockedWhile(locked) {
   return locked ? { pointerEvents: 'none', opacity: 0.4, userSelect: 'none' } : null
 }
 
+// Set by App on every render from the breakpoint (hooks/useMediaQuery.js),
+// the way applyTheme sets the palette: on a phone the shared buttons below
+// are 44 px tall, without every caller having to ask.
+let touchLayout = false
+export function setTouchLayout(on) { touchLayout = !!on }
+const touchHeight = () => (touchLayout ? { minHeight: 44 } : null)
+
 // shared button + input styles for the admin view
 // Getters for the same reason as `ui` above: fresh, current-palette objects.
 export const btn = {
@@ -31,27 +38,28 @@ export const btn = {
     return {
       padding: '8px 16px', borderRadius: 8, border: 'none',
       background: C.accent, color: C.onAccent, cursor: 'pointer',
-      fontSize: 13, fontWeight: 600, fontFamily: 'inherit',
+      fontSize: 13, fontWeight: 600, fontFamily: 'inherit', ...touchHeight(),
     }
   },
   get ghost() {
     return {
       padding: '8px 14px', borderRadius: 8,
       border: `1px solid ${C.border}`, background: C.surface, color: C.textMute,
-      cursor: 'pointer', fontSize: 13, fontFamily: 'inherit', fontWeight: 500,
+      cursor: 'pointer', fontSize: 13, fontFamily: 'inherit', fontWeight: 500, ...touchHeight(),
     }
   },
   get danger() {
     return {
       padding: '8px 14px', borderRadius: 8,
       border: `1px solid ${C.border}`, background: C.surface, color: C.danger,
-      cursor: 'pointer', fontSize: 13, fontFamily: 'inherit', fontWeight: 500,
+      cursor: 'pointer', fontSize: 13, fontFamily: 'inherit', fontWeight: 500, ...touchHeight(),
     }
   },
 }
 export const inp = {
   get text() {
     return {
+      ...touchHeight(),
       width: '100%', padding: '8px 10px', border: `1px solid ${C.border}`, borderRadius: 8,
       fontSize: 13, fontFamily: 'inherit', boxSizing: 'border-box', background: C.surface, color: C.text,
     }

@@ -1,4 +1,5 @@
 import { ANCHOR } from '../../../content/templateWizard.js'
+import { useNarrow } from '../../../hooks/useMediaQuery.js'
 import { uniqueKey } from '../../../lib/keys.js'
 import { btn, inp } from '../../../theme/styles.js'
 import { C } from '../../../theme/theme.js'
@@ -27,6 +28,9 @@ export function FieldRows({ rows, onChange, addLabel = '+ Legg til felt', anchor
     if (j < 0 || j >= list.length) return
     const next = [...list]; [next[i], next[j]] = [next[j], next[i]]; commit(next)
   }
+  // On a phone each field is a little block instead of a table row: the
+  // heading with its buttons, then the content, then the colour.
+  const narrow = useNarrow()
   // Numbered among the fields, so the anchor row doesn't shift the count.
   const numberOf = (i) => list.slice(0, i).filter(r => r !== ANCHOR).length + 1
 
@@ -36,11 +40,12 @@ export function FieldRows({ rows, onChange, addLabel = '+ Legg til felt', anchor
   }
   const mini = {
     border: `1px solid ${C.border}`, background: C.surface, color: C.textMute,
-    borderRadius: 6, width: 24, height: 24, cursor: 'pointer', fontSize: 12, lineHeight: 1, padding: 0,
+    borderRadius: 6, width: narrow ? 36 : 24, height: narrow ? 36 : 24, cursor: 'pointer', fontSize: 12, lineHeight: 1, padding: 0,
   }
+  const fullRow = narrow ? { gridColumn: '1 / -1' } : null
   // The last column holds the buttons and is fixed, so no row can push the
   // others out of line. Narrow screens scroll the table rather than crush it.
-  const columns = [
+  const columns = narrow ? 'minmax(0, 1fr) auto' : [
     'minmax(140px, 1.1fr)',
     'minmax(200px, 2.2fr)',
     tone ? 'minmax(150px, auto)' : null,
@@ -58,13 +63,15 @@ export function FieldRows({ rows, onChange, addLabel = '+ Legg til felt', anchor
     <div>
       <div style={{ overflowX: 'auto' }}>
         <div style={{
-          display: 'grid', gridTemplateColumns: columns, gap: '8px 8px',
-          alignItems: 'start', minWidth: tone ? 620 : 470,
+          display: 'grid', gridTemplateColumns: columns, gap: narrow ? '6px 8px' : '8px 8px',
+          alignItems: 'start', minWidth: narrow ? 0 : tone ? 620 : 470,
         }}>
-          <div style={head}>Overskrift i analysen</div>
-          <div style={head}>Hva feltet skal inneholde</div>
-          {tone && <div style={head}>Strekfarge</div>}
-          <div />
+          {!narrow && <>
+            <div style={head}>Overskrift i analysen</div>
+            <div style={head}>Hva feltet skal inneholde</div>
+            {tone && <div style={head}>Strekfarge</div>}
+            <div />
+          </>}
 
           {list.map((row, i) => row === ANCHOR ? (
             // Not a field: the list these fields are shown around.
@@ -82,7 +89,16 @@ export function FieldRows({ rows, onChange, addLabel = '+ Legg til felt', anchor
                 <button onClick={() => move(i, 1)} title="Flytt ned" style={mini}>↓</button>
               </div>
             </div>
-          ) : (
+          ) : (() => {
+            const buttons = (
+              <div style={{ display: 'flex', gap: 4 }}>
+                <button onClick={() => move(i, -1)} title="Flytt opp" style={mini}>↑</button>
+                <button onClick={() => move(i, 1)} title="Flytt ned" style={mini}>↓</button>
+                <button onClick={() => commit(list.filter((_, j) => j !== i))} title="Fjern"
+                  style={{ ...mini, color: C.danger }}>×</button>
+              </div>
+            )
+            return (
             <div key={i} style={{ display: 'contents' }}>
               <input value={row.label}
                 onChange={e => {
@@ -97,25 +113,22 @@ export function FieldRows({ rows, onChange, addLabel = '+ Legg til felt', anchor
                 placeholder="Kildefunn"
                 title={row.key ? `Svarer under «${row.key}» i JSON-en` : undefined}
                 aria-label={`Overskrift for ${itemName.toLowerCase()} ${numberOf(i)}`}
-                style={{ ...inp.text, fontWeight: 600 }} />
+                style={{ ...inp.text, fontWeight: 600, ...(narrow && i > 0 ? { marginTop: 10 } : null) }} />
+              {narrow && <div style={i > 0 ? { marginTop: 10 } : null}>{buttons}</div>}
               <input value={row.beskrivelse || ''}
                 onChange={e => set(i, { beskrivelse: e.target.value })}
                 placeholder="Dette er teksten modellen får se"
                 aria-label={`Innhold i ${itemName.toLowerCase()} ${numberOf(i)}`}
-                style={inp.text} />
+                style={{ ...inp.text, ...fullRow }} />
               {tone && (
-                <div style={{ paddingTop: 7 }}>
+                <div style={{ paddingTop: narrow ? 0 : 7, ...fullRow }}>
                   <TonePicker value={row.tone} onChange={v => set(i, { tone: v })} showLabel={false} />
                 </div>
               )}
-              <div style={{ display: 'flex', gap: 4 }}>
-                <button onClick={() => move(i, -1)} title="Flytt opp" style={mini}>↑</button>
-                <button onClick={() => move(i, 1)} title="Flytt ned" style={mini}>↓</button>
-                <button onClick={() => commit(list.filter((_, j) => j !== i))} title="Fjern"
-                  style={{ ...mini, color: C.danger }}>×</button>
-              </div>
+              {!narrow && buttons}
             </div>
-          ))}
+            )
+          })())}
         </div>
       </div>
 

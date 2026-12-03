@@ -291,7 +291,7 @@ export function ReindexPanel({ server, indexName, onDone, onBusyChange, onRepair
             </>
           )}
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <button onClick={() => start('incremental')} disabled={busy || nothingToDo}
             title={nothingToDo ? 'Ingenting å oppdatere' : 'Les inn nye og endrede dokumenter'}
             style={{ ...btn.primary, ...(busy || nothingToDo ? { opacity: 0.5, cursor: 'not-allowed' } : {}) }}>

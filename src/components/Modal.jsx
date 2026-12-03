@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useDialog } from '../hooks/useDialog.js'
+import { useNarrow } from '../hooks/useMediaQuery.js'
 import { C, card } from '../theme/theme.js'
 
 // Modal shell shared by the settings panel and the entry editor: a backdrop
@@ -9,6 +10,11 @@ import { C, card } from '../theme/theme.js'
 export function Modal({ open, onClose, title, subtitle, width = 480, children }) {
   const dialogRef = useRef(null)
   const [expanded, setExpanded] = useState(false)
+  // On a phone every dialog fills the screen: no resize handle, no expand
+  // button, and its height follows the visible area (dvh), so the on-screen
+  // keyboard doesn't hide the buttons at the bottom.
+  const narrow = useNarrow()
+  const full = expanded || narrow
 
   // Each open starts at the default size — an expanded dialog left over from a
   // previous row is disorienting when a small one is expected. Adjusted during
@@ -40,7 +46,7 @@ export function Modal({ open, onClose, title, subtitle, width = 480, children })
         position: 'fixed', inset: 0, zIndex: 400,
         background: 'rgba(15,23,42,0.45)', backdropFilter: 'blur(2px)',
         display: 'flex', alignItems: 'flex-start', justifyContent: 'center',
-        padding: expanded ? 16 : '8vh 16px 16px',
+        padding: narrow ? 0 : expanded ? 16 : '8vh 16px 16px',
       }}>
       <div
         ref={dialogRef}
@@ -55,8 +61,13 @@ export function Modal({ open, onClose, title, subtitle, width = 480, children })
           // Expanded fills the viewport; otherwise the corner handle drags it to
           // any size the content needs. `resize` needs a non-visible overflow.
           overflow: 'auto',
-          ...(expanded
-            ? { width: '100%', maxWidth: 'none', height: '100%', maxHeight: 'none' }
+          ...(narrow ? {
+            width: '100%', height: '100dvh', borderRadius: 0, border: 'none', overscrollBehavior: 'contain',
+            padding: 'calc(12px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))'
+              + ' calc(24px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left))',
+          } : null),
+          ...(full
+            ? { width: '100%', maxWidth: 'none', height: narrow ? '100dvh' : '100%', maxHeight: 'none' }
             : {
                 width: `min(${width}px, 100%)`, maxHeight: '84vh',
                 resize: 'both', minWidth: 320, minHeight: 200,
@@ -71,7 +82,7 @@ export function Modal({ open, onClose, title, subtitle, width = 480, children })
             )}
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
-            <button
+            {!narrow && <button
               type="button"
               onClick={() => setExpanded(v => !v)}
               aria-label={expanded ? 'Gjenopprett størrelse' : 'Utvid til hele vinduet'}
@@ -86,10 +97,11 @@ export function Modal({ open, onClose, title, subtitle, width = 480, children })
                   ? <><path d="M2 6h4V2" /><path d="M14 10h-4v4" /></>
                   : <><path d="M6 2H2v4" /><path d="M10 14h4v-4" /></>}
               </svg>
-            </button>
+            </button>}
             <button type="button" onClick={onClose} aria-label="Lukk" title="Lukk" style={{
               border: 'none', background: 'transparent', cursor: 'pointer',
-              color: C.textFaint, fontSize: 20, lineHeight: 1, padding: 0, fontFamily: 'inherit',
+              color: C.textFaint, fontSize: narrow ? 26 : 20, lineHeight: 1, padding: 0, fontFamily: 'inherit',
+              ...(narrow ? { width: 44, height: 44, marginRight: -10, marginTop: -8 } : null),
             }}>×</button>
           </div>
         </div>

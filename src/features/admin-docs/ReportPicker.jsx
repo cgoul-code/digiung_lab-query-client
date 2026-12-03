@@ -9,13 +9,13 @@ export function ReportPicker({ reports, selected, search, onSearch, onToggle, on
 
   return (
     <div style={{ border: `1px solid ${C.border}`, borderRadius: 8, background: C.bg, marginBottom: 4 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 10px', borderBottom: `1px solid ${C.border}` }}>
+      <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, padding: '8px 10px', borderBottom: `1px solid ${C.border}` }}>
         <span style={{ fontSize: 12, fontWeight: 600, color: C.textMute }}>
           Rapporter{reports ? ` (${selected.size}/${reports.length} valgt)` : ''}
         </span>
         <input value={search} onChange={e => onSearch(e.target.value)} placeholder="Søk i rapporter…"
           style={{
-            flex: 1, padding: '5px 8px', fontSize: 12, fontFamily: 'inherit',
+            flex: '1 1 140px', minWidth: 0, padding: '5px 8px', fontSize: 12, fontFamily: 'inherit',
             border: `1px solid ${C.border}`, borderRadius: 6, background: C.surface, color: C.text,
           }} />
         <button type="button" onClick={() => onSelectAll(filtered.map(r => r.key))} style={btn.ghost}>Velg alle</button>

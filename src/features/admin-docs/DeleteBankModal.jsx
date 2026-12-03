@@ -44,7 +44,7 @@ export function DeleteBankModal({ deleteOpen, deleteBusy, setDeleteOpen, bankNam
 
       {deleteErr && <div style={{ fontSize: 12, color: C.danger, marginTop: 10 }}>{deleteErr}</div>}
 
-      <div style={{ display: 'flex', gap: 8, marginTop: 18 }}>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 18 }}>
         <button
           onClick={deleteBank}
           disabled={deleteBusy || deleteName !== indexName}

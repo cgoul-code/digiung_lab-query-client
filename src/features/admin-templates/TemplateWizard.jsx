@@ -136,7 +136,7 @@ export function TemplateWizard({ base, initial, onCancel, onDone, onDirtyChange 
       {step === 0 && (
         <>
           <WizardSection title="Navn og nøkkel">
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px 14px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))', gap: '10px 14px' }}>
               <div>
                 <div style={ui.wzLabel}>Navn</div>
                 <input value={meta.label} onChange={e => setMeta(m => ({ ...m, label: e.target.value }))}
@@ -332,7 +332,7 @@ export function TemplateWizard({ base, initial, onCancel, onDone, onDirtyChange 
           </WizardSection>
 
           <WizardSection title="Hva et funn heter">
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))', gap: 10 }}>
               <div>
                 <div style={ui.wzLabel}>I opptellingen</div>
                 <input value={w.items_label} onChange={e => set({ items_label: e.target.value })}

@@ -103,7 +103,7 @@ export function AddExistingReports({ server, indexName, entries, onAdded, onClos
             {result.failed.map((f, i) => <li key={i}>{f.name}: {f.error}</li>)}
           </ul>
         )}
-        <div style={{ display: 'flex', gap: 8, marginTop: 16 }}>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 16 }}>
           <button onClick={onClose} style={btn.primary}>Lukk</button>
         </div>
       </div>
@@ -148,7 +148,7 @@ export function AddExistingReports({ server, indexName, entries, onAdded, onClos
         </div>
       )}
 
-      <div style={{ display: 'flex', gap: 8, marginTop: 16 }}>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 16 }}>
         <button onClick={add} disabled={!chosen.length}
           style={{ ...btn.primary, ...(chosen.length ? {} : { opacity: 0.5, cursor: 'not-allowed' }) }}>
           {chosen.length ? `Legg til ${chosen.length} ${chosen.length === 1 ? 'rapport' : 'rapporter'}` : 'Ingen valgt'}

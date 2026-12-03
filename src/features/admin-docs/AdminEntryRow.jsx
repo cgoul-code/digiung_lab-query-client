@@ -6,6 +6,7 @@ import { LoadingDots } from '../../components/LoadingDots.jsx'
 import { Modal } from '../../components/Modal.jsx'
 import { Tag } from '../../components/Tag.jsx'
 import { ADMIN_FIELDS } from '../../content/fields.js'
+import { useCompact, useNarrow } from '../../hooks/useMediaQuery.js'
 import { entryKey, entrySource } from '../../lib/keys.js'
 import { safeHref } from '../../lib/url.js'
 import { btn, inp } from '../../theme/styles.js'
@@ -21,6 +22,11 @@ export function AdminEntryRow({ entry, server, indexName, onSaved, onDeleted, on
   const [deriving, setDeriving] = useState(false)
   const [err, setErr] = useState('')
   const replaceInputRef = useRef(null)
+  // Below 1024 px each document is a small card: title, its metadata on a line
+  // below, and the buttons under that, instead of a row of six columns.
+  const narrow = useNarrow()
+  const card = useCompact()
+  const metaCell = { fontSize: 12, color: C.textMute, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }
 
   const key = entryKey(entry)
   // Only one row edits at a time — driven by the parent's editingKey.
@@ -99,32 +105,41 @@ export function AdminEntryRow({ entry, server, indexName, onSaved, onDeleted, on
       transition: 'opacity .15s',
     }}>
       <td colSpan={6} style={{ padding: 0 }}>
-        <div style={{ padding: '10px 14px' }}>
-          <div style={{ display: 'grid', gridTemplateColumns: LIST_COLUMNS, gap: 12, alignItems: 'center' }}>
+        <div style={{ padding: narrow ? '12px' : '10px 14px' }}>
+          <div style={card
+            ? { display: 'flex', flexDirection: 'column', gap: 6 }
+            : { display: 'grid', gridTemplateColumns: LIST_COLUMNS, gap: 12, alignItems: 'center' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
                 {deleting && <span title="Slettes…" style={{ color: C.textFaint, flexShrink: 0 }}><TrashIcon size={14} /></span>}
                 {unbuilt && !deleting && (
                   <span title="Ikke bygget inn i dokumentbanken ennå"><Tag tone="warn">Ikke bygget</Tag></span>
                 )}
                 <span style={{
-                  fontSize: 13, fontWeight: 500, color: C.text,
-                  overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+                  fontSize: narrow ? 14 : 13, fontWeight: 500, color: C.text,
+                  overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: card ? 'normal' : 'nowrap',
                   textDecoration: deleting ? 'line-through' : 'none',
+                  ...(card ? { overflowWrap: 'anywhere' } : null),
                 }}>
                   {entry.tittel || <span style={{ color: C.textFaint, fontStyle: 'italic' }}>uten tittel</span>}
                 </span>
               </div>
-              <div style={{ fontSize: 12, color: C.textMute, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={entrySource(entry)}>
+              <div style={metaCell} title={entrySource(entry)}>
                 {entry.url ? <Tag tone="accent">URL</Tag> : <Tag tone="neutral">FIL</Tag>}
                 <span style={{ marginLeft: 6 }}>{entrySource(entry)}</span>
               </div>
               {/* Same order as the headings, which follow LIST_FILTERS. */}
-              <div style={{ fontSize: 12, color: C.textMute, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
-                title={entry.dokumentkategori || ''}>{entry.dokumentkategori || '—'}</div>
-              <div style={{ fontSize: 12, color: C.textMute, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
-                title={entry.segment || ''}>{entry.segment || '—'}</div>
-              <div style={{ fontSize: 12, color: C.textMute }}>{entry.publisert_arstall ?? '—'}</div>
-              <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end', alignItems: 'center', flexWrap: 'wrap' }}>
+              {card ? (
+                <div style={{ ...metaCell, whiteSpace: 'normal' }}>
+                  {[entry.dokumentkategori, entry.segment, entry.publisert_arstall].filter(v => v != null && v !== '').join(' · ') || 'Ingen kategori, segment eller årstall'}
+                </div>
+              ) : (
+                <>
+                  <div style={metaCell} title={entry.dokumentkategori || ''}>{entry.dokumentkategori || '—'}</div>
+                  <div style={metaCell} title={entry.segment || ''}>{entry.segment || '—'}</div>
+                  <div style={{ fontSize: 12, color: C.textMute }}>{entry.publisert_arstall ?? '—'}</div>
+                </>
+              )}
+              <div style={{ display: 'flex', gap: 6, justifyContent: card ? 'flex-start' : 'flex-end', alignItems: 'center', flexWrap: 'wrap', marginTop: card ? 4 : 0 }}>
                 {deleting && (
                   <span style={{ fontSize: 12, color: C.danger, fontWeight: 500, display: 'inline-flex', alignItems: 'center' }}>
                     Sletter<LoadingDots />
@@ -168,7 +183,7 @@ export function AdminEntryRow({ entry, server, indexName, onSaved, onDeleted, on
             title="Rediger dokument"
             subtitle={entrySource(entry)}
             width={720}>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px 14px' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: narrow ? 'minmax(0, 1fr)' : '1fr 1fr', gap: '10px 14px' }}>
                 {ADMIN_FIELDS.map(f => (
                   <div key={f.key} style={{ gridColumn: f.type === 'textarea' ? '1 / -1' : 'auto' }}>
                     <label style={{ display: 'block', fontSize: 11, color: C.textMute, marginBottom: 3, fontWeight: 500 }}>{f.label}</label>
@@ -195,7 +210,7 @@ export function AdminEntryRow({ entry, server, indexName, onSaved, onDeleted, on
                 </div>
               )}
               {err && <div style={{ fontSize: 12, color: C.danger, marginTop: 8 }}>{err}</div>}
-              <div style={{ display: 'flex', gap: 8, marginTop: 16 }}>
+              <div style={{ display: 'flex', gap: 8, marginTop: 16, flexWrap: 'wrap' }}>
                 <button onClick={deriveMetadata} disabled={busy || deriving}
                   title="Les dokumentet og fyll ut tomme metadatafelt med AI"
                   style={{ ...btn.ghost, ...(busy || deriving ? { opacity: 0.5, cursor: 'not-allowed' } : {}) }}>

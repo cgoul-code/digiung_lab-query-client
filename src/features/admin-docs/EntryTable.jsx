@@ -2,24 +2,32 @@ import { ListLoading } from '../../components/ListLoading.jsx'
 import { LoadingDots } from '../../components/LoadingDots.jsx'
 import { LIST_FILTERS, NO_LIST_FILTER, SOURCE_KINDS } from '../../content/fields.js'
 import { entryKey } from '../../lib/keys.js'
+import { useCompact, useNarrow } from '../../hooks/useMediaQuery.js'
 import { BLANK_VALUE } from '../../lib/listFilter.js'
 import { C, card } from '../../theme/theme.js'
 import { AdminEntryRow } from './AdminEntryRow.jsx'
 import { LIST_COLUMNS } from './listLayout.js'
 
 // The document list: a filter in every column heading, then a row per document.
+// Below 1024 px (phones and tablets) there are no columns, which got too narrow
+// to read: the filters sit above a list of cards (AdminEntryRow).
 export function EntryTable({ listFilter, setListFilter, entries, filterValues, listLoading, shownEntries, server, indexName, handleSaved, handleDeleted, load, editingKey, setEditingKey, categories, unbuiltKeys }) {
+  const narrow = useNarrow()
+  const cards = useCompact()
   return (
     <div style={{ ...card, padding: 0, overflow: 'hidden' }}>
-      <div style={{ padding: '10px 14px', background: C.bg, borderBottom: `1px solid ${C.border}`,
-        display: 'grid', gridTemplateColumns: LIST_COLUMNS, gap: 12, fontSize: 12, color: C.textMute, fontWeight: 500 }}>
+      <div role={cards ? 'group' : undefined} aria-label={cards ? 'Filtrer listen' : undefined}
+        style={{ padding: narrow ? '10px 12px' : '10px 14px', background: C.bg, borderBottom: `1px solid ${C.border}`,
+        display: 'grid', gridTemplateColumns: cards ? 'repeat(auto-fill, minmax(140px, 1fr))' : LIST_COLUMNS,
+        gap: cards ? '8px 10px' : 12, fontSize: 12, color: C.textMute, fontWeight: 500 }}>
         {LIST_FILTERS.map(f => {
           const on = !!listFilter[f.key]
           const set = e => setListFilter(prev => ({ ...prev, [f.key]: e.target.value }))
           // The heading is uppercase with letter-spacing; the control
           // inside it opts out, or the values become hard to read.
           const control = {
-            width: '100%', marginTop: 5, padding: '3px 4px', boxSizing: 'border-box',
+            width: '100%', marginTop: 5, padding: narrow ? '6px 8px' : '3px 4px', boxSizing: 'border-box',
+            minHeight: narrow ? 40 : undefined,
             fontSize: 11.5, fontFamily: 'inherit', fontWeight: 500,
             textTransform: 'none', letterSpacing: 0,
             border: `1px solid ${on ? C.accent : C.border}`,
@@ -60,7 +68,7 @@ export function EntryTable({ listFilter, setListFilter, entries, filterValues, l
             </div>
           )
         })}
-        <div style={{ textAlign: 'right' }}>Handling</div>
+        {!cards && <div style={{ textAlign: 'right' }}>Handling</div>}
       </div>
       {listLoading && entries != null && (
         <div style={{
