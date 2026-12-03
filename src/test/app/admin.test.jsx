@@ -285,3 +285,25 @@ describe('admin against the phase B server contract', () => {
     expect(alert.mock.calls[0][0]).toMatch(/2 filer ble beholdt på serveren fordi andre dokumentbanker bruker dem/)
   })
 })
+
+describe('template keys in URLs', () => {
+  it('encodes the key when deleting a template', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const key = 'tema analyse/x'
+    let deletedPath = null
+    server.use(
+      http.get(api('/admin/query-types'), () => HttpResponse.json({
+        query_types: fx.adminQueryTypes.query_types.map(r => r.key === 'tema_analyse' ? { ...r, key } : r),
+      })),
+      http.delete(api('/admin/query-types/*'), ({ request }) => {
+        deletedPath = new URL(request.url).pathname
+        return HttpResponse.json({ ok: true })
+      }),
+    )
+    const { user } = await renderApp()
+    await openSettingsRow(user, 'Administrer analysemaler')
+    await user.click(await screen.findByRole('button', { name: 'Slett' }))
+    await waitFor(() => expect(deletedPath).not.toBeNull())
+    expect(deletedPath).toBe('/admin/query-types/tema%20analyse%2Fx')
+  })
+})

@@ -36,13 +36,17 @@ describe('samtalelogg', () => {
     expect(screen.getByLabelText('Spørsmål til dokumentene')).toHaveValue('Hvordan har ensomhet utviklet seg?')
   })
 
-  it('deletes one entry without confirmation', async () => {
+  it('asks before deleting one entry, and deletes on yes', async () => {
     window.localStorage.setItem('digiung_lab.history', JSON.stringify([
       fx.historyEntry({ id: 'c1', question: 'Første' }),
       fx.historyEntry({ id: 'c2', question: 'Andre' }),
     ]))
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true)
     const { user } = await renderApp()
     const row = within(sidebar()).getByText('Første').parentElement
+    await user.click(within(row).getByTitle('Slett samtale'))
+    expect(confirm.mock.calls[0][0]).toMatch(/Slette «Første» fra samtaleloggen\?/)
+    expect(within(sidebar()).getByText('Første')).toBeInTheDocument()
     await user.click(within(row).getByTitle('Slett samtale'))
     expect(within(sidebar()).queryByText('Første')).not.toBeInTheDocument()
     expect(JSON.parse(window.localStorage.getItem('digiung_lab.history')).map(e => e.id)).toEqual(['c2'])

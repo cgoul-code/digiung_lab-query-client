@@ -75,6 +75,21 @@ describe('skills', () => {
     expect(screen.queryByText(/Failed to fetch/)).not.toBeInTheDocument()
   })
 
+  it('only http(s) document URLs become links', async () => {
+    server.use(http.post(api('/skill/query'), async ({ request }) => {
+      const answer = fx.skillAnswer(await request.json())
+      answer.sources[0].kilde_url = 'javascript:alert(1)'
+      answer.sources[0].deep_link = 'data:text/html,<script>alert(1)</script>'
+      return HttpResponse.json(answer)
+    }))
+    const { user } = await renderApp()
+    await user.click(await screen.findByRole('button', { name: /^Oppsummering/ }))
+    await user.type(screen.getByLabelText('Spørsmål til dokumentene'), 'Hva med skjermtid?{Enter}')
+    await screen.findAllByText('Ungdata 2024')
+    const hrefs = [...document.querySelectorAll('a[href]')].map(a => a.getAttribute('href'))
+    expect(hrefs.filter(h => /^(javascript|data):/i.test(h))).toEqual([])
+  })
+
   it('in samtalemodus a follow-up sends the earlier turns as history', async () => {
     const bodies = []
     server.use(http.post(api('/skill/query'), async ({ request }) => {

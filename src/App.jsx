@@ -743,7 +743,7 @@ function SourceItem({ src, id }) {
   const docHref = useDocHref()
   // Web sources get a passage deep link; fall back to the source, then to the
   // stored document itself.
-  const url = (src.deep_link || '').trim() || docHref(src)
+  const url = safeHref(src.deep_link) || docHref(src)
   const reportName = src.tittel || src.filename || 'unknown'
   return (
     <div id={id} style={{ borderTop: `1px solid ${C.border}`, paddingTop: 10, marginTop: 10, scrollMarginTop: 80 }}>
@@ -1012,7 +1012,7 @@ function skillResultToMarkdown(data, { bankName, docHref, level = 1, meta = true
     sources.forEach((src, i) => {
       const n = src.n ?? i + 1
       const name = src.tittel || src.filename || 'ukjent'
-      const url = (src.deep_link || '').trim() || docHref(src)
+      const url = safeHref(src.deep_link) || docHref(src)
       const page = pageLocator(src.filename, src.page_number, { short: true })
       const extra = [page, src.publisert_av].filter(Boolean).join(', ')
       lines.push(`${n}. ${url ? `[${name}](${url})` : name}${extra ? ` (${extra})` : ''}`)
@@ -1206,7 +1206,7 @@ function sourcesSection(doc, sources, docHref) {
     li.id = `kilde-${n}`
     li.value = n
     const name = src.tittel || src.filename || 'ukjent'
-    const url = (src.deep_link || '').trim() || docHref(src)
+    const url = safeHref(src.deep_link) || docHref(src)
     if (url) {
       const a = doc.createElement('a')
       a.href = url
@@ -1487,6 +1487,17 @@ function useBankName() {
 
 // Where to open a document an analysis cites: its original source when it has
 // one, otherwise the copy the analysis read — a path on the server.
+// Document URLs come from the document list, which anyone with admin access
+// can write: only http(s) is turned into a link, so a «javascript:» or
+// «data:» URL is shown as plain text instead of running when clicked.
+function safeHref(url) {
+  const value = (url || '').trim()
+  try {
+    const { protocol } = new URL(value)
+    return protocol === 'http:' || protocol === 'https:' ? value : ''
+  } catch { return '' }
+}
+
 function useDocHref() {
   const server = useContext(ServerContext).replace(/\/$/, '')
   // Stable, so it can sit in a dependency list without re-running the memo on
@@ -1494,9 +1505,9 @@ function useDocHref() {
   return useCallback((obj) => {
     if (!obj || typeof obj !== 'object') return ''
     const url = (obj.kilde_url || '').trim()
-    if (url) return url
+    if (url) return safeHref(url)
     const link = (obj.doc_link || '').trim()
-    return link.startsWith('/') ? server + link : link
+    return safeHref(link.startsWith('/') ? server + link : link)
   }, [server])
 }
 
@@ -1663,7 +1674,7 @@ function FindingSource({ source, entry, spec }) {
           {open && chunks.map((c, i) => (
             <div key={i} style={{ fontSize: 12, color: C.textMute, marginTop: 6, paddingLeft: 12, borderLeft: `2px solid ${C.border}`, lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>
               {pageLocator(entry.filename, c.page) && <><Locator>{pageLocator(entry.filename, c.page)}</Locator>{' '}</>}«{c.excerpt}»
-              {c.deep_link && <> <a href={c.deep_link} target="_blank" rel="noopener noreferrer" style={{ color: C.accent, whiteSpace: 'nowrap' }}>til sitatet</a></>}
+              {safeHref(c.deep_link) && <> <a href={safeHref(c.deep_link)} target="_blank" rel="noopener noreferrer" style={{ color: C.accent, whiteSpace: 'nowrap' }}>til sitatet</a></>}
             </div>
           ))}
         </div>
@@ -1861,7 +1872,7 @@ function StructuredDocAnalysis({ entry, spec }) {
           {showChunks && chunks.map((c, i) => (
             <div key={i} style={{ fontSize: 12, color: C.textMute, marginTop: 6, paddingLeft: 12, borderLeft: `2px solid ${C.border}`, lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>
               {pageLocator(entry.filename, c.page) && <><Locator>{pageLocator(entry.filename, c.page)}</Locator>{' '}</>}{c.excerpt}
-              {c.deep_link && <> <a href={c.deep_link} target="_blank" rel="noopener noreferrer" style={{ color: C.accent, whiteSpace: 'nowrap' }}>til sitatet</a></>}
+              {safeHref(c.deep_link) && <> <a href={safeHref(c.deep_link)} target="_blank" rel="noopener noreferrer" style={{ color: C.accent, whiteSpace: 'nowrap' }}>til sitatet</a></>}
             </div>
           ))}
         </div>
@@ -2518,7 +2529,7 @@ function AdminEntryRow({ entry, server, indexName, onSaved, onDeleted, onChanged
                 })()}
                 {!deleting && entry.url && (
                   <>
-                    <button onClick={() => window.open(entry.url, '_blank', 'noopener')} disabled={busy} style={btn.ghost}
+                    <button onClick={() => { if (safeHref(entry.url)) window.open(safeHref(entry.url), '_blank', 'noopener') }} disabled={busy} style={btn.ghost}
                       title="Åpne/last ned kilden i nettleseren">Last ned ↗</button>
                     <input ref={replaceInputRef} type="file" accept=".pdf,.docx,.pptx,.ppt" style={{ display: 'none' }}
                       onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; replaceWithFile(f) }} />
@@ -6256,7 +6267,7 @@ function AnalysisAdmin({ server, indexes, currentIndex, onBackToSearch, onChange
   const save = async () => {
     setBusy(true); setErr('')
     try {
-      const res = await apiFetch(`${base}/admin/query-types/${editing}`, {
+      const res = await apiFetch(`${base}/admin/query-types/${encodeURIComponent(editing)}`, {
         method: 'PUT', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(draft),
       })
@@ -6271,7 +6282,7 @@ function AnalysisAdmin({ server, indexes, currentIndex, onBackToSearch, onChange
   const setBuiltin = async (row, builtin) => {
     setBusy(true); setErr('')
     try {
-      const res = await apiFetch(`${base}/admin/query-types/${row.key}/builtin`, {
+      const res = await apiFetch(`${base}/admin/query-types/${encodeURIComponent(row.key)}/builtin`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ builtin }),
       })
@@ -6287,7 +6298,7 @@ function AnalysisAdmin({ server, indexes, currentIndex, onBackToSearch, onChange
     if (!window.confirm(what)) return
     setBusy(true); setErr('')
     try {
-      const res = await apiFetch(`${base}/admin/query-types/${row.key}`, { method: 'DELETE' })
+      const res = await apiFetch(`${base}/admin/query-types/${encodeURIComponent(row.key)}`, { method: 'DELETE' })
       await readJson(res)
       await after()
     } catch (e) { setErr(e.message) } finally { setBusy(false) }
@@ -6823,7 +6834,10 @@ function ConversationSidebar({ open, onToggle, history, activeId, onSelect, onDe
                 )}
                 <span>{relTime(entry.ts)}</span>
               </div>
-              <button disabled={locked} onClick={e => { e.stopPropagation(); onDelete(entry.id) }} title="Slett samtale"
+              <button disabled={locked} onClick={e => {
+                e.stopPropagation()
+                if (window.confirm(`Slette «${conversationTitle(entry)}» fra samtaleloggen? Dette kan ikke angres.`)) onDelete(entry.id)
+              }} title="Slett samtale"
                 style={{
                   position: 'absolute', top: 6, right: 6, width: 18, height: 18, padding: 0,
                   border: 'none', background: 'transparent', color: C.textFaint,
