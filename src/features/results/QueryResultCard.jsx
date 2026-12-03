@@ -3,16 +3,18 @@ import { DismissResult } from '../../components/DismissResult.jsx'
 import { LoadingDots } from '../../components/LoadingDots.jsx'
 import { Tag } from '../../components/Tag.jsx'
 import { FILTER_FIELDS } from '../../content/fields.js'
+import { useNarrow } from '../../hooks/useMediaQuery.js'
 import { C, card, metaLabel } from '../../theme/theme.js'
 import { SourceItem } from './sources/SourceItem.jsx'
 
 export function QueryResultCard({ data, onDismiss }) {
+  const narrow = useNarrow()
   const bankName = useBankName()
   const appliedFilters = data.filters || {}
   const sources = data.sources || []
   const isLoading = data._loading
   return (
-    <div style={{ ...card, padding: '1.25rem 1.5rem', marginBottom: '0.875rem' }}>
+    <div style={{ ...card, padding: narrow ? '1rem' : '1.25rem 1.5rem', marginBottom: '0.875rem' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
         <span style={{ ...metaLabel }}>Dokumentsøk</span>
         {data.index_name && <Tag tone="accent">{bankName(data.index_name)}</Tag>}

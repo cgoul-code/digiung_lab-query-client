@@ -3,6 +3,7 @@ import { DismissResult } from '../../../components/DismissResult.jsx'
 import { Figure } from '../../../components/Figure.jsx'
 import { ProgressBar } from '../../../components/ProgressBar.jsx'
 import { Tag } from '../../../components/Tag.jsx'
+import { useNarrow } from '../../../hooks/useMediaQuery.js'
 import { aggregateResultToMarkdown } from '../../../lib/aggregateExport.js'
 import { mdSlug } from '../../../lib/format.js'
 import { outputKeyFor, QUERY_TYPES, specFor } from '../../../lib/registry.js'
@@ -18,6 +19,7 @@ import { StructuredItem } from './StructuredItem.jsx'
 import { tintFor } from './tint.js'
 
 export function AggregateResultCard({ data, onDismiss }) {
+  const narrow = useNarrow()
   const bankName = useBankName()
   const docHref = useDocHref()
   const qt = QUERY_TYPES.find(q => q.key === data.query_type)
@@ -30,7 +32,7 @@ export function AggregateResultCard({ data, onDismiss }) {
   const perDoc = data.per_doc_findings || []
   const sectionHeading = { fontSize: 14, fontWeight: 500, color: C.text, margin: '4px 0 2px' }
   return (
-    <div style={{ ...card, padding: '1.25rem 1.5rem', marginBottom: '0.875rem' }}>
+    <div style={{ ...card, padding: narrow ? '1rem' : '1.25rem 1.5rem', marginBottom: '0.875rem' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10, flexWrap: 'wrap' }}>
         <span style={{ ...metaLabel }}>Aggregert analyse</span>
         {data.index_name && <Tag tone="accent">{bankName(data.index_name)}</Tag>}

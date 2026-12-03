@@ -1,7 +1,11 @@
 import { citeNumbers, INLINE_MD, parseMarkdown } from '../../../lib/markdown.js'
+import { useNarrow } from '../../../hooks/useMediaQuery.js'
 import { C } from '../../../theme/theme.js'
 
 export function MdInline({ text, onCite }) {
+  // Bigger on a phone (32 px), with the extra height taken back by negative
+  // margins so the line spacing stays as it was.
+  const narrow = useNarrow()
   return String(text).split(INLINE_MD).map((part, i) => {
     if (!part) return null
     if (part.startsWith('**') && part.endsWith('**') && part.length > 4) return <strong key={i} style={{ fontWeight: 600 }}>{part.slice(2, -2)}</strong>
@@ -17,7 +21,8 @@ export function MdInline({ text, onCite }) {
               onClick={e => { e.preventDefault(); onCite(n) }}
               style={{
                 display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                minWidth: 24, minHeight: 24, padding: '0 3px', margin: '0 -1px', verticalAlign: 'middle',
+                minWidth: narrow ? 32 : 24, minHeight: narrow ? 32 : 24, padding: '0 3px',
+                margin: narrow ? '-4px -1px' : '0 -1px', verticalAlign: 'middle',
                 fontSize: '0.75em', lineHeight: 1, color: C.accent, textDecoration: 'none', fontWeight: 600,
                 borderRadius: 4,
               }}>[{n}]</a>

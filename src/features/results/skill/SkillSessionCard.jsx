@@ -2,9 +2,10 @@ import { useBankName, useDocHref } from '../../../app/contexts.js'
 import { DismissResult } from '../../../components/DismissResult.jsx'
 import { PlusIcon } from '../../../components/icons.jsx'
 import { Tag } from '../../../components/Tag.jsx'
+import { useNarrow } from '../../../hooks/useMediaQuery.js'
 import { mdSlug } from '../../../lib/format.js'
 import { skillSessionToMarkdown } from '../../../lib/markdownExport.js'
-import { ui } from '../../../theme/styles.js'
+import { tapTarget, ui } from '../../../theme/styles.js'
 import { C, card, metaLabel } from '../../../theme/theme.js'
 import { AppliedFilterTags } from './AppliedFilterTags.jsx'
 import { MdExportButtons } from './MdExportButtons.jsx'
@@ -14,13 +15,14 @@ import { SkillTurn } from './SkillTurn.jsx'
 // the top under the question field. «Ny samtale» starts over; this one stays
 // in the logg. (The Markdown export keeps the order it was asked in.)
 export function SkillSessionCard({ data, onDismiss, onNewSession, active }) {
+  const narrow = useNarrow()
   const bankName = useBankName()
   const docHref = useDocHref()
   const turns = data.turns || []
   const busy = turns.some(t => t._loading)
   const canExport = !busy && turns.some(t => !t._error && t.answer)
   return (
-    <div style={{ ...card, padding: '1.25rem 1.5rem', marginBottom: '0.875rem', borderColor: active ? C.accentSoft : undefined }}>
+    <div style={{ ...card, padding: narrow ? '1rem' : '1.25rem 1.5rem', marginBottom: '0.875rem', borderColor: active ? C.accentSoft : undefined }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
         <span style={{ ...metaLabel }}>Samtale</span>
         <Tag tone="accent">{data.skill_label || data.skill}</Tag>
@@ -29,12 +31,12 @@ export function SkillSessionCard({ data, onDismiss, onNewSession, active }) {
           {turns.length} spørsmål{active ? ' · pågår' : ' · avsluttet'}
         </span>
         {!busy && (
-          <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6 }}>
+          <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
             {canExport && <MdExportButtons what="samtalen"
               makeText={() => skillSessionToMarkdown(data, { bankName, docHref })}
               filename={() => `${data.skill || 'skill'}-samtale-${mdSlug(turns[0]?.question)}.md`} />}
             {onNewSession && <button onClick={onNewSession} title="Avslutt denne samtalen og start en ny — denne ligger fortsatt i samtaleloggen"
-              style={{ ...ui.smallBtn, display: 'inline-flex', alignItems: 'center', gap: 5 }}><PlusIcon size={14} />Ny samtale</button>}
+              style={{ ...ui.smallBtn, display: 'inline-flex', alignItems: 'center', gap: 5, ...tapTarget(narrow) }}><PlusIcon size={14} />Ny samtale</button>}
             <DismissResult onDismiss={onDismiss} />
           </div>
         )}

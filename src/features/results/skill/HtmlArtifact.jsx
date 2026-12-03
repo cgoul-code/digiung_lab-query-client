@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useDocHref } from '../../../app/contexts.js'
 import { DownloadIcon } from '../../../components/icons.jsx'
+import { useNarrow } from '../../../hooks/useMediaQuery.js'
 import { artifactSrcDoc, withSources } from '../../../lib/artifact.js'
 import { mdSlug } from '../../../lib/format.js'
-import { ui } from '../../../theme/styles.js'
+import { tapTarget, ui } from '../../../theme/styles.js'
 import { C } from '../../../theme/theme.js'
 
 export function HtmlArtifact({ html, sources }) {
+  const narrow = useNarrow()
   const [tab, setTab] = useState('view')
   const [height, setHeight] = useState(420)
   const [copied, setCopied] = useState(false)
@@ -44,7 +46,7 @@ export function HtmlArtifact({ html, sources }) {
   }
   const tabBtn = (key, label) => (
     <button onClick={() => setTab(key)} aria-pressed={tab === key} style={{
-      ...ui.smallBtn, background: tab === key ? C.accentBg : C.bg, color: tab === key ? C.accent : C.textMute,
+      ...ui.smallBtn, ...tapTarget(narrow), background: tab === key ? C.accentBg : C.bg, color: tab === key ? C.accent : C.textMute,
       borderColor: tab === key ? C.accent : C.border, fontWeight: tab === key ? 600 : 500,
     }}>{label}</button>
   )
@@ -55,8 +57,8 @@ export function HtmlArtifact({ html, sources }) {
         <span style={{ fontSize: 13, fontWeight: 600, color: C.text, marginRight: 'auto', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{title}</span>
         {tabBtn('view', 'Forhåndsvisning')}
         {tabBtn('code', 'Kode')}
-        <button onClick={copy} style={ui.smallBtn} title="Kopier HTML-koden">{copied ? 'Kopiert ✓' : 'Kopier kode'}</button>
-        <button onClick={download} style={{ ...ui.smallBtn, display: 'inline-flex', alignItems: 'center', gap: 5 }}
+        <button onClick={copy} style={{ ...ui.smallBtn, ...tapTarget(narrow) }} title="Kopier HTML-koden">{copied ? 'Kopiert ✓' : 'Kopier kode'}</button>
+        <button onClick={download} style={{ ...ui.smallBtn, display: 'inline-flex', alignItems: 'center', gap: 5, ...tapTarget(narrow) }}
           title="Last ned siden som HTML-fil — åpnes i nettleseren"><DownloadIcon size={14} />.html</button>
       </div>
       {tab === 'view' ? (

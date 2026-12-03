@@ -5,7 +5,7 @@ import { C, metaLabel } from '../../theme/theme.js'
 // The question's label, and the answer language beside it.
 export function QuestionHeader({ loading, language, setLanguage }) {
   return (
-    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 6, ...lockedWhile(loading) }} inert={loading || undefined} aria-disabled={loading || undefined}>
+    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px 12px', marginBottom: 6, ...lockedWhile(loading) }} inert={loading || undefined} aria-disabled={loading || undefined}>
       <label htmlFor="analysis-question" style={{ ...metaLabel }}>Spørsmål til dokumentene</label>
       <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
         <label htmlFor="analysis-language" style={{ ...metaLabel }}>Svarspråk</label>

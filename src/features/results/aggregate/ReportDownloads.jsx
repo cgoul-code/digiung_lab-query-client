@@ -2,7 +2,9 @@ import { useContext, useState } from 'react'
 import { apiFetch } from '../../../api/client.js'
 import { ServerContext } from '../../../app/contexts.js'
 import { LoadingDots } from '../../../components/LoadingDots.jsx'
+import { useNarrow } from '../../../hooks/useMediaQuery.js'
 import { reportFilename } from '../../../lib/format.js'
+import { tapTarget } from '../../../theme/styles.js'
 import { C } from '../../../theme/theme.js'
 
 // The report is generated from the finished job, which the server keeps in
@@ -18,6 +20,7 @@ const FORMATS = [
 // An analysis reopened from the samtalelogg has no job behind it any more (or
 // only for what is left of the hour): say so, rather than hide the buttons.
 export function ReportDownloads({ jobId, finishedAt, question }) {
+  const narrow = useNarrow()
   const server = useContext(ServerContext).replace(/\/$/, '')
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
@@ -69,7 +72,7 @@ export function ReportDownloads({ jobId, finishedAt, question }) {
                 fontSize: 13, color: C.accent, textDecoration: 'none',
                 padding: '7px 14px', border: `1px solid ${C.accentSoft}`, borderRadius: 8,
                 background: C.accentBg, fontWeight: 500,
-                opacity: busy && busy !== fmt ? 0.5 : 1,
+                opacity: busy && busy !== fmt ? 0.5 : 1, ...tapTarget(narrow),
               }}>
               {label}{busy === fmt && <LoadingDots />}
             </a>
@@ -82,6 +85,7 @@ export function ReportDownloads({ jobId, finishedAt, question }) {
 }
 
 function ReportUnavailable() {
+  const narrow = useNarrow()
   return (
     <div style={{ marginTop: 18, paddingTop: 14, borderTop: `1px solid ${C.border}` }}>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -89,6 +93,7 @@ function ReportUnavailable() {
           <button key={fmt} type="button" disabled aria-describedby="report-unavailable" style={{
             fontSize: 13, color: C.textFaint, padding: '7px 14px', borderRadius: 8, fontWeight: 500,
             border: `1px solid ${C.border}`, background: C.bg, fontFamily: 'inherit', cursor: 'not-allowed',
+            ...tapTarget(narrow),
           }}>{label}</button>
         ))}
       </div>

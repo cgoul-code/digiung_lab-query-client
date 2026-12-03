@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { MultiSelect } from '../../components/MultiSelect.jsx'
 import { FILTER_FIELDS } from '../../content/fields.js'
+import { useNarrow } from '../../hooks/useMediaQuery.js'
+import { tapTarget } from '../../theme/styles.js'
 import { C } from '../../theme/theme.js'
 
 export function FilterPanel({ draft, onChangeDraft, onApply, onClear, options, entries }) {
   const panelRef = useRef(null)
+  const narrow = useNarrow()
 
   useEffect(() => {
     const handleMouseDown = (e) => {
@@ -44,7 +47,7 @@ export function FilterPanel({ draft, onChangeDraft, onApply, onClear, options, e
   }, [entries])
 
   return (
-    <div ref={panelRef} style={{ border: `1px solid ${C.border}`, borderRadius: 10, padding: '14px 16px', marginTop: 10, background: C.bg }}>
+    <div ref={panelRef} style={{ border: `1px solid ${C.border}`, borderRadius: 10, padding: narrow ? '12px' : '14px 16px', marginTop: 10, background: C.bg }}>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '12px 16px', marginBottom: 14 }}>
         {Object.entries(options).filter(([, vals]) => vals?.length > 0).map(([key, vals]) => {
           const label = FILTER_FIELDS.find(f => f.key === key)?.label ?? key
@@ -103,10 +106,12 @@ export function FilterPanel({ draft, onChangeDraft, onApply, onClear, options, e
         <button onClick={onApply} style={{
           fontSize: 13, padding: '7px 16px', borderRadius: 8,
           border: 'none', background: C.accent, color: C.onAccent, cursor: 'pointer', fontWeight: 500,
+          ...tapTarget(narrow),
         }}>Bruk filtre</button>
         <button onClick={onClear} style={{
           fontSize: 13, padding: '7px 14px', borderRadius: 8,
           border: `1px solid ${C.border}`, background: 'none', color: C.textMute, cursor: 'pointer',
+          ...tapTarget(narrow),
         }}>Nullstill</button>
       </div>
     </div>

@@ -4,7 +4,7 @@ import { Chevron } from './icons.jsx'
 // A fold-out header: a real button, so Tab reaches it, Enter and Space open it
 // and screen readers hear «skjult»/«utvidet». `controls` is the id of the
 // region it opens; the caller renders that region with the same id.
-export function SectionToggle({ open, onToggle, label, badge, controls, labelStyle }) {
+export function SectionToggle({ open, onToggle, label, badge, controls, labelStyle, style }) {
   return (
     <button
       type="button"
@@ -15,7 +15,7 @@ export function SectionToggle({ open, onToggle, label, badge, controls, labelSty
       style={{
         display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', userSelect: 'none', width: 'fit-content',
         border: 'none', background: 'transparent', padding: 0, margin: 0, font: 'inherit', color: 'inherit',
-        textAlign: 'left', borderRadius: 4,
+        textAlign: 'left', borderRadius: 4, ...style,
       }}
     >
       <Chevron open={open} />
