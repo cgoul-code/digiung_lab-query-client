@@ -1,7 +1,7 @@
 import { useBankName } from '../../app/contexts.js'
-import { ChevronLeftIcon, ChevronRightIcon, ThreadIcon, UserIcon } from '../../components/icons.jsx'
+import { AnalysisIcon, ChevronLeftIcon, ChevronRightIcon, SkillIcon, ThreadIcon, UserIcon } from '../../components/icons.jsx'
 import { relTime } from '../../lib/format.js'
-import { conversationKind, conversationTitle } from '../../lib/history.js'
+import { conversationKind, conversationTitle, isSkillEntry } from '../../lib/history.js'
 import { SideDrawer } from '../../components/SideDrawer.jsx'
 import { useCompact, useNarrow } from '../../hooks/useMediaQuery.js'
 import { lockedWhile } from '../../theme/styles.js'
@@ -114,9 +114,12 @@ export function ConversationSidebar({ open, onToggle, history, activeId, onSelec
                 }}>{entry.index ? bankName(entry.index) : '—'}</span>
                 {conversationKind(entry) && (
                   <span style={{
-                    padding: '1px 6px', borderRadius: 99, background: C.accentBg, color: C.accent,
-                    maxWidth: 130, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-                  }}>{conversationKind(entry)}</span>
+                    display: 'inline-flex', alignItems: 'center', gap: 3,
+                    padding: '1px 6px', borderRadius: 99, background: C.accentBg, color: C.accent, maxWidth: 130,
+                  }}>
+                    {isSkillEntry(entry) ? <SkillIcon size={11} /> : <AnalysisIcon size={11} />}
+                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{conversationKind(entry)}</span>
+                  </span>
                 )}
                 {entry.result?._type === 'skill_session' && (
                   <span title="Samtale med oppfølgingsspørsmål" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>

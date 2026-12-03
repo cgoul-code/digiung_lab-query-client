@@ -1,4 +1,4 @@
-import { PenIcon } from '../../components/icons.jsx'
+import { AnalysisIcon, PenIcon } from '../../components/icons.jsx'
 import { LoadingDots } from '../../components/LoadingDots.jsx'
 import { useNarrow } from '../../hooks/useMediaQuery.js'
 import { C } from '../../theme/theme.js'
@@ -44,7 +44,10 @@ export function TemplateTiles({ availableQueryTypes, queryTypesErr, activeSkill,
                 background: active ? C.accentBg : C.surface,
                 fontFamily: 'inherit', transition: 'background-color .15s ease-out, box-shadow .15s ease-out',
               }}>
-                <div style={{ fontSize: narrow ? 13.5 : 14, fontWeight: 500, color: C.text, marginBottom: 4, paddingRight: editable ? (narrow ? 34 : 48) : 20, ...(narrow ? tileWrap : null) }}>{qt.label}</div>
+                <div style={{ display: 'flex', alignItems: 'flex-start', gap: 6, fontSize: narrow ? 13.5 : 14, fontWeight: 500, color: C.text, marginBottom: 4, paddingRight: editable ? (narrow ? 34 : 48) : 20, ...(narrow ? tileWrap : null) }}>
+                  <span style={{ color: active ? C.accent : C.textFaint, marginTop: 1 }}><AnalysisIcon size={narrow ? 15 : 16} data-tile-icon="analysis" /></span>
+                  <span style={{ minWidth: 0 }}>{qt.label}</span>
+                </div>
                 <div style={{ fontSize: narrow ? 12 : 13, color: C.textMute, lineHeight: 1.45, ...(narrow ? clamp3 : null) }}>{qt.description}</div>
               </button>
               {/* On a phone an editable tile drops the dot for its pencil;

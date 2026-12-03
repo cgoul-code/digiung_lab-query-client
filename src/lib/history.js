@@ -34,8 +34,13 @@ export function conversationTitle(entry) {
 }
 
 // What ran: the analysemal's display name, or the skill's.
+// A skill run (quick answer) rather than an analysemal.
+export function isSkillEntry(entry) {
+  return entry.mode === 'skill' || !!entry.skill
+}
+
 export function conversationKind(entry) {
-  if (entry.mode === 'skill' || entry.skill) return entry.result?.skill_label || entry.skill || 'Skill'
+  if (isSkillEntry(entry)) return entry.result?.skill_label || entry.skill || 'Skill'
   const key = entry.queryType || entry.result?.query_type
   return key ? queryTypeLabel(key) : ''
 }

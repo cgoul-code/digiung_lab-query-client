@@ -4,11 +4,11 @@ import { C } from '../theme/theme.js'
 // One set, one size, one stroke, and the colour of the text beside them. The
 // paths are lucide, inlined so nothing extra has to load. Everything that used
 // to be an emoji or a stray glyph comes from here.
-export function Glyph({ children, size = 16 }) {
+export function Glyph({ children, size = 16, ...rest }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"
       strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"
-      style={{ flexShrink: 0, display: 'block' }}>{children}</svg>
+      style={{ flexShrink: 0, display: 'block' }} {...rest}>{children}</svg>
   )
 }
 export function SettingsIcon(p) {
@@ -34,6 +34,15 @@ export function PlusIcon(p) {
 }
 export function HistoryIcon(p) {
   return <Glyph {...p}><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /><path d="M3 3v5h5" /><path d="M12 7v5l4 2" /></Glyph>
+}
+// What kind of run a tile, a log entry or a drawer belongs to: an analysemal
+// reads across every document (stacked layers), a skill gives a quick answer
+// from one search (a spark).
+export function AnalysisIcon(p) {
+  return <Glyph data-icon="analysis" {...p}><path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z" /><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65" /><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65" /></Glyph>
+}
+export function SkillIcon(p) {
+  return <Glyph data-icon="skill" {...p}><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z" /></Glyph>
 }
 export function CheckIcon(p) {
   return <Glyph {...p}><path d="M20 6 9 17l-5-5" /></Glyph>
