@@ -17,7 +17,7 @@ import { TemplateTiles } from '../features/query/TemplateTiles.jsx'
 import { ResultsList } from '../features/results/ResultsList.jsx'
 import { SettingsModal } from '../features/settings/SettingsModal.jsx'
 import { useAdminPanels } from '../hooks/useAdminPanels.js'
-import { useAnalysisRunner } from '../hooks/useAnalysisRunner.js'
+import { RESULTS_ID, useAnalysisRunner } from '../hooks/useAnalysisRunner.js'
 import { useBankSkills } from '../hooks/useBankSkills.js'
 import { useCatalog } from '../hooks/useCatalog.js'
 import { useFilters } from '../hooks/useFilters.js'
@@ -377,15 +377,18 @@ export function App() {
         {results.length === 0 && !loading && (
           <EmptyState indexName={selectedIndex} onPick={q => runQuery(q)} />
         )}
-        <ResultsList
-          server={server}
-          results={results}
-          chatOn={chatOn}
-          skillSessionId={skillSessionId}
-          newSkillSession={newSkillSession}
-          dismissResult={dismissResult}
-          setSkillSessionId={setSkillSessionId}
-        />
+        {/* Clears the sticky top bar when a run scrolls here. */}
+        <div id={RESULTS_ID} style={{ scrollMarginTop: 72 }}>
+          <ResultsList
+            server={server}
+            results={results}
+            chatOn={chatOn}
+            skillSessionId={skillSessionId}
+            newSkillSession={newSkillSession}
+            dismissResult={dismissResult}
+            setSkillSessionId={setSkillSessionId}
+          />
+        </div>
 
       </div>
         </div>

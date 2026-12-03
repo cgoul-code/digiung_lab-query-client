@@ -3,7 +3,11 @@ import {
   cancelAggregate, POLL_RETRY_DELAYS, pollAggregate, PollFailed, querySkill, startAggregate,
 } from '../api/aggregate.js'
 import { ApiError, readJson } from '../api/client.js'
+import { scrollBehavior } from '../lib/motion.js'
 import { outputKeyFor } from '../lib/registry.js'
+
+// The element App renders the result cards in.
+export const RESULTS_ID = 'analysis-results'
 
 // Running an analysis or a skill question: the question, the run's status,
 // the result cards, the skill samtale, and cancelling.
@@ -49,8 +53,14 @@ export function useAnalysisRunner({
   // the page. Move it to the status line, which reports the run's progress.
   // Not to «Avbryt»: the Enter that started the run (or its auto-repeat)
   // would then press it.
+  // The new card lands under the tiles and the question, often below the
+  // fold, so the result area is scrolled to the top of the view as well.
   const statusRef = useRef(null)
-  useEffect(() => { if (loading) statusRef.current?.focus({ preventScroll: true }) }, [loading])
+  useEffect(() => {
+    if (!loading) return
+    statusRef.current?.focus({ preventScroll: true })
+    document.getElementById(RESULTS_ID)?.scrollIntoView({ behavior: scrollBehavior(), block: 'start' })
+  }, [loading])
 
   const cancelRun = async () => {
     cancelRef.current.cancelled = true
