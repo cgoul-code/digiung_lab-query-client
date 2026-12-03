@@ -1,13 +1,16 @@
-import { useBankName } from '../../../app/contexts.js'
+import { useBankName, useDocHref } from '../../../app/contexts.js'
 import { DismissResult } from '../../../components/DismissResult.jsx'
 import { Figure } from '../../../components/Figure.jsx'
 import { ProgressBar } from '../../../components/ProgressBar.jsx'
 import { Tag } from '../../../components/Tag.jsx'
+import { aggregateResultToMarkdown } from '../../../lib/aggregateExport.js'
+import { mdSlug } from '../../../lib/format.js'
 import { outputKeyFor, QUERY_TYPES, specFor } from '../../../lib/registry.js'
 import { C, card, metaLabel } from '../../../theme/theme.js'
 import { AggregateItem } from './AggregateItem.jsx'
 import { FindingsBreakdown } from './FindingsBreakdown.jsx'
 import { FindingSource } from './FindingSource.jsx'
+import { MdExportButtons } from '../skill/MdExportButtons.jsx'
 import { LabeledList } from './LabeledList.jsx'
 import { ReportDownloads } from './ReportDownloads.jsx'
 import { StructuredDocAnalysis } from './StructuredDocAnalysis.jsx'
@@ -16,6 +19,7 @@ import { tintFor } from './tint.js'
 
 export function AggregateResultCard({ data, onDismiss }) {
   const bankName = useBankName()
+  const docHref = useDocHref()
   const qt = QUERY_TYPES.find(q => q.key === data.query_type)
     || { key: data.query_type, label: data.query_type || 'Analyse' }
   const items = data[outputKeyFor(data.query_type)] || []
@@ -32,7 +36,14 @@ export function AggregateResultCard({ data, onDismiss }) {
         {data.index_name && <Tag tone="accent">{bankName(data.index_name)}</Tag>}
         <Tag tone="neutral">{qt.label}</Tag>
         {isLoading && <span style={{ fontSize: 12, color: C.accent, fontWeight: 500 }}>kjører…</span>}
-        {!isLoading && <DismissResult onDismiss={onDismiss} />}
+        {!isLoading && (
+          <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6 }}>
+            {!data._error && !data._cancelled && <MdExportButtons what="analysen"
+              makeText={() => aggregateResultToMarkdown(data, { bankName, docHref })}
+              filename={() => `${data.query_type || 'analyse'}-${mdSlug(data.question || qt.label)}.md`} />}
+            <DismissResult onDismiss={onDismiss} />
+          </div>
+        )}
       </div>
       <div style={{ fontSize: 17, fontWeight: 600, color: C.text, marginBottom: 12, lineHeight: 1.4 }}>{data.question}</div>
       {isLoading && (
@@ -104,7 +115,9 @@ export function AggregateResultCard({ data, onDismiss }) {
           </>
         )
       )}
-      {!isLoading && !data._error && data._job_id && <ReportDownloads jobId={data._job_id} question={data.question} />}
+      {!isLoading && !data._error && !data._cancelled && (
+        <ReportDownloads jobId={data._job_id} finishedAt={data._finished_at} question={data.question} />
+      )}
     </div>
   )
 }

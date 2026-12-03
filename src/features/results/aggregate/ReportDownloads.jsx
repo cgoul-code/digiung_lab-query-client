@@ -9,10 +9,21 @@ import { C } from '../../../theme/theme.js'
 // memory for an hour (JOB_TTL_SECONDS) and forgets on restart. Fetching it
 // here rather than navigating lets an expired job be explained instead of
 // leaving the user on a raw JSON error page.
-export function ReportDownloads({ jobId, question }) {
+const JOB_TTL_MS = 60 * 60 * 1000
+const FORMATS = [
+  { fmt: 'docx', query: '', label: 'Last ned rapport (.docx)' },
+  { fmt: 'pdf', query: '?format=pdf', label: 'Last ned PDF' },
+]
+
+// An analysis reopened from the samtalelogg has no job behind it any more (or
+// only for what is left of the hour): say so, rather than hide the buttons.
+export function ReportDownloads({ jobId, finishedAt, question }) {
   const server = useContext(ServerContext).replace(/\/$/, '')
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
+  const [openedAt] = useState(() => Date.now())
+  const expired = !jobId || (finishedAt != null && openedAt - finishedAt > JOB_TTL_MS)
+  if (expired) return <ReportUnavailable />
   const download = async (e, href, fmt) => {
     e.preventDefault()
     if (busy) return
@@ -45,10 +56,7 @@ export function ReportDownloads({ jobId, question }) {
   return (
     <div style={{ marginTop: 18, paddingTop: 14, borderTop: `1px solid ${C.border}` }}>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        {[
-          { fmt: 'docx', query: '', label: 'Last ned rapport (.docx)' },
-          { fmt: 'pdf', query: '?format=pdf', label: 'Last ned PDF' },
-        ].map(({ fmt, query, label }) => {
+        {FORMATS.map(({ fmt, query, label }) => {
           const href = `${server}/aggregate/report/${encodeURIComponent(jobId)}${query}`
           return (
             <a key={fmt}
@@ -69,6 +77,26 @@ export function ReportDownloads({ jobId, question }) {
         })}
       </div>
       {error && <div role="alert" style={{ fontSize: 13, color: C.danger, marginTop: 8 }}>{error}</div>}
+    </div>
+  )
+}
+
+function ReportUnavailable() {
+  return (
+    <div style={{ marginTop: 18, paddingTop: 14, borderTop: `1px solid ${C.border}` }}>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        {FORMATS.map(({ fmt, label }) => (
+          <button key={fmt} type="button" disabled aria-describedby="report-unavailable" style={{
+            fontSize: 13, color: C.textFaint, padding: '7px 14px', borderRadius: 8, fontWeight: 500,
+            border: `1px solid ${C.border}`, background: C.bg, fontFamily: 'inherit', cursor: 'not-allowed',
+          }}>{label}</button>
+        ))}
+      </div>
+      <div id="report-unavailable" style={{ fontSize: 12.5, color: C.textMute, marginTop: 8, lineHeight: 1.5 }}>
+        Rapporten kan bare lastes ned den første timen etter at analysen er kjørt. Serveren har ikke
+        lenger denne analysen, så kjør den på nytt for å få .docx eller PDF. «Kopier» og «.md» øverst
+        i kortet virker fortsatt.
+      </div>
     </div>
   )
 }

@@ -197,12 +197,15 @@ export function useAnalysisRunner({
             setStatus(evt.aggregated === false
               ? `${evt.documents_visited} dokumenter · ${evt.documents_with_findings} med funn · analysert per dokument`
               : `${evt.documents_visited} dokumenter · ${evt.documents_with_findings} med funn · ${items.length} resultater`)
-            patch({ ...evt, _loading: false, _type: 'aggregate' })
+            // The job id goes into the logg too: reopened within the hour the
+            // server still has the job, and the report can be downloaded.
+            const finishedAt = Date.now()
+            patch({ ...evt, _loading: false, _type: 'aggregate', _finished_at: finishedAt })
             saveConversation({
-              id: convId, ts: Date.now(), mode: 'aggregate', queryType,
+              id: convId, ts: finishedAt, mode: 'aggregate', queryType,
               index: selectedIndexRef.current, question: q,
               result: {
-                _type: 'aggregate', _id: placeholderId, _loading: false,
+                _type: 'aggregate', _id: placeholderId, _loading: false, _job_id: job_id, _finished_at: finishedAt,
                 question: q, query_type: queryType, index_name: selectedIndexRef.current, ...evt,
               },
             })
