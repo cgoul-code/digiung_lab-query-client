@@ -6,7 +6,7 @@ import { http, HttpResponse } from 'msw'
 import { server } from '../mocks/server.js'
 import * as fx from '../mocks/fixtures.js'
 import { renderApp } from '../renderApp.jsx'
-import App from '../../App.jsx'
+import { App } from '../../app/App.jsx'
 import userEvent from '@testing-library/user-event'
 
 const api = (p) => `${fx.API_BASE}${p}`

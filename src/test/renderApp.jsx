@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import App from '../App.jsx'
+import { App } from '../app/App.jsx'
 
 // Renders the whole app (as main.jsx does, minus StrictMode) and waits until
 // the bootstrap calls have landed: the bank selector is filled and the

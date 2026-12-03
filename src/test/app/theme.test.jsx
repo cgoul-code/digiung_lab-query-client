@@ -4,7 +4,7 @@
 import { describe, it, expect } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import { renderApp } from '../renderApp.jsx'
-import App from '../../App.jsx'
+import { App } from '../../app/App.jsx'
 
 async function pickTheme(user, label) {
   await user.click(screen.getByRole('button', { name: 'Innstillinger' }))

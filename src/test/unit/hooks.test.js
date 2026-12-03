@@ -1,10 +1,10 @@
 // The App hooks that hold logic of their own, outside the full-app tests.
-import { describe, it, expect, vi } from 'vitest'
-import { act, renderHook, waitFor } from '@testing-library/react'
 import { useFilters } from '../../hooks/useFilters.js'
 import { useQueryType } from '../../hooks/useQueryType.js'
 import { useServerUrl } from '../../hooks/useServerUrl.js'
 import { QUERYTYPE_STORAGE_KEY, SERVER_STORAGE_KEY } from '../../lib/storage.js'
+import { describe, it, expect, vi } from 'vitest'
+import { act, renderHook, waitFor } from '@testing-library/react'
 
 const json = (body) => new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } })
 
