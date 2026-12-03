@@ -334,3 +334,14 @@ describe('template keys in URLs', () => {
     expect(deletedPath).toBe('/admin/query-types/tema%20analyse%2Fx')
   })
 })
+
+// Review B #3: the example-questions editor matched the rejection against the
+// number 404, which an ApiError never is.
+describe('example questions editor', () => {
+  it('explains a server without example-question support (404)', async () => {
+    server.use(http.get(api('/admin/example-questions'), () => HttpResponse.json({ error: 'Not found' }, { status: 404 })))
+    const { user } = await renderApp()
+    await openSettingsRow(user, 'Administrer dokumentbank')
+    expect(await screen.findByText(/Serveren har ikke støtte for eksempelspørsmål ennå/)).toBeInTheDocument()
+  })
+})

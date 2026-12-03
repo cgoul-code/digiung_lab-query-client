@@ -3570,10 +3570,10 @@ function ExampleQuestions({ server, indexName, onChanged }) {
         const qs = Array.isArray(map?.[indexName]) ? map[indexName] : []
         setSaved(qs); setDraft(qs)
       })
-      .catch(status => {
+      .catch(e => {
         if (cancelled) return
         setSaved([]); setDraft([])
-        setLoadErr(status === 404
+        setLoadErr(e?.status === 404
           ? 'Serveren har ikke støtte for eksempelspørsmål ennå — den må deployes før endringer kan lagres.'
           : 'Kunne ikke hente de lagrede spørsmålene.')
       })
