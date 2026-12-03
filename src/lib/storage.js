@@ -1,0 +1,6 @@
+export const THEME_STORAGE_KEY = 'digiung_lab.theme'
+export const INDEX_STORAGE_KEY = 'digiung_lab.index'
+export const SERVER_STORAGE_KEY = 'digiung_lab.server'
+export const QUERYTYPE_STORAGE_KEY = 'digiung_lab.queryType'
+export const HISTORY_STORAGE_KEY = 'digiung_lab.history'
+export const SIDEBAR_STORAGE_KEY = 'digiung_lab.sidebarOpen'

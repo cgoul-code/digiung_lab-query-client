@@ -24,3 +24,21 @@ body { background: #fff; }
   from { transform: translateX(-100%); }
   to { transform: translateX(286%); }
 }
+/* One visible focus ring for keyboard users, in the theme's accent (set on
+   <html> by applyTheme), so it reads on both the light and the dark ramp. */
+:focus-visible {
+  outline: 2px solid var(--accent, #02636C);
+  outline-offset: 2px;
+}
+
+/* Phones: the layout itself switches in JS (hooks/useMediaQuery.js), since the
+   components style themselves inline. Only what no component can do from its
+   own style lives here. */
+html { -webkit-text-size-adjust: 100%; }
+/* iOS zooms the page in on any focused field below 16px and leaves it zoomed;
+   on touch screens form fields get 16px text instead. */
+@media (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea {
+    font-size: 16px !important;
+  }
+}
