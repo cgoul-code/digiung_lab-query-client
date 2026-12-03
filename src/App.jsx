@@ -8,8 +8,9 @@ import {
 } from './content/fields.js'
 import { BUILTIN_QUERY_TYPES } from './content/queryTypes.js'
 import {
-  AGG_RULES, ANCHOR, DEFAULT_AGG_OPPDRAG, EMPTY_WIZARD, RISK_EXAMPLE, STRIPE_COLORS, WIZARD_STEPS,
+  ANCHOR, DEFAULT_AGG_OPPDRAG, RISK_EXAMPLE, STRIPE_COLORS, WIZARD_STEPS,
 } from './content/templateWizard.js'
+import { adoptWizard } from './features/admin-templates/wizardModel.js'
 import { downloadEntriesCsv } from './lib/csv.js'
 import { downloadText } from './lib/download.js'
 import { classifyPick, titleFromFilename } from './lib/files.js'
@@ -18,6 +19,7 @@ import { formatBytes, formatEta, mdSlug, pageLocator, relTime, reportFilename } 
 import { loadHistory, persistHistory } from './lib/history.js'
 import { bankKeyFromLabel, entryKey, entrySource, uniqueKey } from './lib/keys.js'
 import { BLANK_VALUE, listFilterMatch } from './lib/listFilter.js'
+import { skillResultToMarkdown, skillSessionToMarkdown, skillToMarkdown } from './lib/markdownExport.js'
 import {
   INDEX_STORAGE_KEY, QUERYTYPE_STORAGE_KEY, SERVER_STORAGE_KEY, SIDEBAR_STORAGE_KEY,
   THEME_STORAGE_KEY,
@@ -840,49 +842,6 @@ function MarkdownText({ text, onCite }) {
       })}
     </div>
   )
-}
-
-// A skill result as Markdown to paste into Teams or elsewhere: the question as
-// heading, the answer as the model wrote it, and the sources as a numbered list
-// with links, so the [n] in the text still resolve for the reader.
-function skillMetaLine(data, bankName) {
-  const meta = [`**Skill:** ${data.skill_label || data.skill}`]
-  if (data.index_name) meta.push(`**Dokumentbank:** ${bankName(data.index_name)}`)
-  Object.entries(data.filters || {}).forEach(([k, v]) => {
-    meta.push(`**${FILTER_FIELDS.find(f => f.key === k)?.label ?? k}:** ${Array.isArray(v) ? v.join(', ') : v}`)
-  })
-  meta.push(`**Dato:** ${new Date().toISOString().slice(0, 10)}`)
-  return meta.join(' · ')
-}
-
-// A whole samtale: the first question as title, then every turn as its own
-// section with its own sources — each turn searched anew, so its [n] are its own.
-function skillSessionToMarkdown(session, ctx) {
-  const turns = (session.turns || []).filter(t => !t._loading && !t._error && t.answer)
-  const lines = [`# Samtale: ${String(turns[0]?.question || '').trim()}`, '', skillMetaLine(session, ctx.bankName), '']
-  turns.forEach(t => lines.push(skillResultToMarkdown(t, { ...ctx, level: 2, meta: false })))
-  return lines.join('\n')
-}
-
-function skillResultToMarkdown(data, { bankName, docHref, level = 1, meta = true }) {
-  const h = '#'.repeat(level)
-  const lines = [`${h} ${String(data.question || '').trim()}`, '']
-  if (meta) lines.push(skillMetaLine(data, bankName), '')
-  lines.push(String(data.answer || '').trim(), '')
-  const sources = data.sources || []
-  if (sources.length) {
-    lines.push(level > 1 ? `**Kilder**` : '## Kilder', '')
-    sources.forEach((src, i) => {
-      const n = src.n ?? i + 1
-      const name = src.tittel || src.filename || 'ukjent'
-      const url = safeHref(src.deep_link) || docHref(src)
-      const page = pageLocator(src.filename, src.page_number, { short: true })
-      const extra = [page, src.publisert_av].filter(Boolean).join(', ')
-      lines.push(`${n}. ${url ? `[${name}](${url})` : name}${extra ? ` (${extra})` : ''}`)
-    })
-    lines.push('')
-  }
-  return lines.join('\n')
 }
 
 // Shared styles that depend on the palette are getters: each read builds a
@@ -4739,14 +4698,6 @@ function SettingsModal({ open, onClose, server, onServerChange, themeName, onThe
 // ── App ───────────────────────────────────────────────────────────────────────
 const SIDEBAR_TOP = 61  // height of the sticky top bar
 
-// Rules are editable free text ({text, on}). Seed the list from the built-in
-// defaults for a set of ticked keys — used for new templates and to reopen
-// older ones saved before the rules became editable.
-function rulesFromKeys(keys) {
-  const on = new Set(keys || [])
-  return AGG_RULES.map(r => ({ text: r.text, on: on.has(r.key) }))
-}
-
 function WizardArea({ value, onChange, placeholder, minHeight = 70 }) {
   return (
     <AutoTextarea
@@ -4997,44 +4948,6 @@ function WizardSection({ title, hint, children }) {
       <div style={{ padding: '14px 16px' }}>{children}</div>
     </div>
   )
-}
-
-// A row that arrives with a key keeps it: the key is what a stored answer is
-// filed under, so editing the heading afterwards must not quietly rename it.
-function adoptRows(rows) {
-  return (rows || []).map(r => ({ ...r, keyTouched: !!(r.key || '').trim() }))
-}
-
-function adoptWizard(w) {
-  const next = { ...EMPTY_WIZARD, ...(w || {}) }
-  // Written before the summary had parts: the free text becomes the task and
-  // nothing is added around it, so reopening doesn't change the instruction.
-  if (w && w.agg_oppdrag == null) {
-    next.agg_oppdrag = w.agg_instruksjon || ''
-    next.agg_regler = []
-    next.agg_svarstil_lik = false
-  }
-  delete next.agg_instruksjon
-  // Rules became editable free text ({text, on}). Reopen the list from the new
-  // shape when present, otherwise seed it from the old ticked keys. `begreper`
-  // (carry concept definitions into the synthesis) is now its own flag.
-  const agg_rules = Array.isArray(w?.agg_rules)
-    ? w.agg_rules.map(r => ({ text: r.text || '', on: r.on !== false }))
-    : rulesFromKeys(next.agg_regler)
-  const agg_begreper = (w && 'agg_begreper' in w)
-    ? !!w.agg_begreper
-    : (next.agg_regler || []).includes('begreper')
-  const { agg_regler: _agg_regler, ...rest } = next  // drop legacy keys from state
-  return {
-    ...rest,
-    agg_rules,
-    agg_begreper,
-    begreper: [...(w?.begreper || [])],
-    doc_fields: adoptRows(w?.doc_fields),
-    doc_notes: adoptRows(w?.doc_notes),
-    agg_item_fields: adoptRows(w?.agg_item_fields),
-    agg_top_fields: adoptRows(w?.agg_top_fields),
-  }
 }
 
 // `initial` reopens a template the veiviser built; absent, it starts a new one.
@@ -5435,13 +5348,6 @@ function TemplateWizard({ base, initial, onCancel, onDone }) {
       </div>
     </div>
   )
-}
-
-// A skill as the Markdown file it is passed around as: front matter for what
-// the panel shows, the prompt as the body. The server reads the same shape.
-function skillToMarkdown(s) {
-  const one = (v) => String(v ?? '').replace(/\n+/g, ' ').trim()
-  return `---\nname: ${one(s.label)}\ndescription: ${one(s.description)}\ntop_k: ${s.top_k ?? 10}\n${s.dialog ? 'dialog: true\n' : ''}---\n\n${s.prompt || ''}\n`
 }
 
 const EMPTY_SKILL = { label: '', description: '', top_k: 10, dialog: false, prompt: '' }
