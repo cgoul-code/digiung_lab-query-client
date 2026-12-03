@@ -8,6 +8,12 @@ export function fetchHealth(base, signal) {
   return apiFetch(`${base}/health`, { cache: 'no-store', signal })
 }
 
+// What only this server's /health answers with: a JSON object with a boolean
+// `ready`. Anything else (an HTML page, another API) is some other server.
+export function isHealthBody(data) {
+  return !!data && typeof data === 'object' && typeof data.ready === 'boolean'
+}
+
 export function fetchIndexes(base) {
   return apiFetch(`${base}/indexes`)
 }

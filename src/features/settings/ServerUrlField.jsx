@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { fetchHealth } from '../../api/catalog.js'
+import { fetchHealth, isHealthBody } from '../../api/catalog.js'
 import { webserverEndPoint } from '../../api/config.js'
 import { isHttpUrl } from '../../lib/url.js'
 import { btn } from '../../theme/styles.js'
@@ -12,6 +12,8 @@ const TEST_TIMEOUT_MS = 8000
 
 // «Test tilkobling»: one /health call to the address in the field, with how
 // long it took. A 503 is a server that answers but is still loading its banks.
+// Only the health JSON counts as an answer: any other server that says 200 —
+// the app's own address, a proxy's error page — is reported as the wrong one.
 async function testServer(base) {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), TEST_TIMEOUT_MS)
@@ -20,10 +22,18 @@ async function testServer(base) {
   try {
     const res = await fetchHealth(base, controller.signal)
     const took = ms()
-    if (!res.ok && res.status !== 503) return { ok: false, text: `Feil – serveren svarte med feil ${res.status} (${took} ms)` }
-    let loading = false
-    try { loading = !(await res.json()).ready } catch { /* not the health JSON */ }
-    return { ok: true, text: `OK – svarte på ${took} ms${loading ? ', laster fortsatt dokumentbankene' : ''}` }
+    let body = null
+    try { body = await res.json() } catch { /* not JSON at all */ }
+    if (!isHealthBody(body)) {
+      return {
+        ok: false,
+        text: res.ok || res.status === 503
+          ? `Feil – adressen svarer (HTTP ${res.status}, ${took} ms), men ikke som DokumentLab-serveren`
+          : `Feil – serveren svarte med HTTP ${res.status} (${took} ms)`,
+      }
+    }
+    if (!res.ok && res.status !== 503) return { ok: false, text: `Feil – serveren svarte med HTTP ${res.status} (${took} ms)` }
+    return { ok: true, text: `OK – svarte på ${took} ms${body.ready ? '' : ', laster fortsatt dokumentbankene'}` }
   } catch (e) {
     return {
       ok: false,

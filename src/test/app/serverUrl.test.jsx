@@ -87,3 +87,46 @@ describe('«Test tilkobling» (E1)', () => {
     expect(screen.queryByText(/^Feil –/)).not.toBeInTheDocument()
   })
 })
+
+// Review D #2: an address that answers, but not with the health JSON, is the
+// wrong server — not one that is «starting up».
+describe('an address that is not this server', () => {
+  const OTHER = 'http://other.test'
+  const htmlEverywhere = () => server.use(http.all(`${OTHER}/*`, () =>
+    new HttpResponse('<!doctype html><title>Annet</title>', { status: 200, headers: { 'Content-Type': 'text/html' } })))
+
+  it('«Test tilkobling» reports an HTML 200 as the wrong server, not OK', async () => {
+    htmlEverywhere()
+    const user = userEvent.setup()
+    render(<App />)
+    await screen.findByDisplayValue('Ungdata-rapporter')
+    await user.click(screen.getByRole('button', { name: 'Innstillinger' }))
+    await user.click(screen.getByRole('button', { name: /^Server-URL/ }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Server-URL' }), { target: { value: OTHER } })
+    await user.click(screen.getByRole('button', { name: 'Test tilkobling' }))
+    expect(await screen.findByText(/^Feil – adressen svarer \(HTTP 200, \d+ ms\), men ikke som DokumentLab-serveren$/)).toBeInTheDocument()
+  })
+
+  it('«Test tilkobling» says HTTP once for an error status', async () => {
+    server.use(http.get(`${fx.API_BASE}/health`, () => HttpResponse.json({ error: 'nope' }, { status: 404 })))
+    const user = await (async () => {
+      const u = userEvent.setup()
+      render(<App />)
+      await screen.findByText(/Adressen .* svarer, men ikke som DokumentLab-serveren/)
+      await u.click(screen.getByRole('button', { name: 'Innstillinger' }))
+      await u.click(screen.getByRole('button', { name: /^Server-URL/ }))
+      return u
+    })()
+    await user.click(screen.getByRole('button', { name: 'Test tilkobling' }))
+    expect(await screen.findByText(/^Feil – serveren svarte med HTTP 404 \(\d+ ms\)$/)).toBeInTheDocument()
+  })
+
+  it('the banner says the address is wrong instead of «starter opp»', async () => {
+    htmlEverywhere()
+    window.localStorage.setItem('digiung_lab.server', OTHER)
+    render(<App />)
+    await screen.findByText('Adressen er ikke DokumentLab-serveren')
+    expect(screen.getByText(`Adressen ${OTHER} svarer, men ikke som DokumentLab-serveren. Sjekk adressen under Innstillinger → Server-URL.`)).toBeInTheDocument()
+    expect(screen.queryByText(/Serveren starter opp/)).not.toBeInTheDocument()
+  })
+})

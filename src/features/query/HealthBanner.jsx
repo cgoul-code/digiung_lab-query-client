@@ -16,7 +16,8 @@ export function HealthBanner({ health }) {
           <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 4,
             color: bad ? C.danger : C.text }}>
             {health.state === 'error' ? 'Serveren er ikke klar'
-              : health.state === 'unreachable' ? 'Får ikke kontakt med serveren'
+              : health.state === 'unreachable'
+                ? (health.wrongServer ? 'Adressen er ikke DokumentLab-serveren' : 'Får ikke kontakt med serveren')
               : health.state === 'connecting' ? 'Serveren starter opp…'
               : 'Laster inn dokumentbanker…'}
           </div>
