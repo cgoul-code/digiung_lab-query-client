@@ -1,4 +1,4 @@
-import { PenIcon } from '../../components/icons.jsx'
+import { PenIcon, SkillIcon } from '../../components/icons.jsx'
 import { useNarrow } from '../../hooks/useMediaQuery.js'
 import { C, metaLabel } from '../../theme/theme.js'
 
@@ -28,7 +28,10 @@ export function SkillTiles({ bankSkills, activeSkill, loading, setActiveSkill, o
                     background: active ? C.accentBg : C.surface, fontFamily: 'inherit',
                     transition: 'background-color .15s ease-out, box-shadow .15s ease-out',
                   }}>
-                    <div style={{ fontSize: narrow ? 13.5 : 14, fontWeight: 500, color: C.text, marginBottom: 4, paddingRight: narrow ? 34 : 30, ...(narrow ? tileWrap : null) }}>{s.label}</div>
+                    <div style={{ display: 'flex', alignItems: 'flex-start', gap: 6, fontSize: narrow ? 13.5 : 14, fontWeight: 500, color: C.text, marginBottom: 4, paddingRight: narrow ? 34 : 30, ...(narrow ? tileWrap : null) }}>
+                      <span style={{ color: active ? C.accent : C.textFaint, marginTop: 1 }}><SkillIcon size={narrow ? 15 : 16} data-tile-icon="skill" /></span>
+                      <span style={{ minWidth: 0 }}>{s.label}</span>
+                    </div>
                     <div style={{ fontSize: narrow ? 12 : 13, color: C.textMute, lineHeight: 1.45, ...(narrow ? clamp3 : null) }}>{s.description}</div>
                   </button>
                   <button

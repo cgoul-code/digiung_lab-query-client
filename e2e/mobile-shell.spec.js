@@ -8,7 +8,7 @@ test.describe('phone (390 px): app shell', () => {
   test('fits the screen, with the samtalelogg closed and settings in reach', async ({ page }) => {
     await mockApi(page)
     await page.goto('/')
-    await expect(page.getByLabel('Dokumentbank')).toHaveValue('ungdata')
+    await expect(page.getByLabel('Dokumentbank', { exact: true })).toHaveValue('ungdata')
     await expectNoHorizontalOverflow(page)
 
     await expect(page.getByRole('dialog', { name: 'Samtalelogg' })).toHaveCount(0)

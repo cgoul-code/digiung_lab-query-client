@@ -9,7 +9,17 @@ test('analysis happy path: load, run a template, see the result and the log entr
   const bank = page.locator('header select')
   await expect(bank).toHaveValue('ungdata')
   await expect(bank.locator('option')).toHaveText(['Ungdata-rapporter', 'Velferd og NAV'])
-  await expect(page.getByText('Laster inn dokumentbanker…')).toHaveCount(0)
+  await expect(page.getByRole('progressbar')).toHaveCount(0)
+
+  // «Eksempler» fills the field with a stored question and does not run it.
+  const field = page.getByLabel('Spørsmål til dokumentene')
+  await page.getByRole('button', { name: 'Eksempler' }).click()
+  await page.getByRole('dialog', { name: 'Eksempler på spørsmål' })
+    .getByRole('button', { name: 'Hvordan har ensomhet utviklet seg?' }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(field).toHaveValue('Hvordan har ensomhet utviklet seg?')
+  await expect(field).toBeFocused()
+  expect(calls.filter(c => c.method === 'POST')).toEqual([])
 
   await page.getByRole('button', { name: /^Problemer/ }).click()
   await page.getByRole('button', { name: /^Fri dybdeanalyse/ }).click()
