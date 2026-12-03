@@ -1,6 +1,6 @@
 // Characterization tests: the aggregate analysis job (POST /aggregate/stream,
 // then polling GET /aggregate/stream/<id>?last=N every 600 ms).
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { server } from '../mocks/server.js'
@@ -311,5 +311,38 @@ describe('locked controls during a run (H8)', () => {
     await new Promise(r => setTimeout(r, 50))
     expect(screen.getByText('kjører…')).toBeInTheDocument()
     expect(screen.getByLabelText('Spørsmål til dokumentene')).toHaveValue('Ny analyse')
+  })
+})
+
+// Review B #2: the filename comes from Content-Disposition, which a
+// cross-origin fetch can read only when the server exposes it.
+describe('report download filename', () => {
+  const sidebar = () => screen.getByText('Samtalelogg').closest('aside')
+  async function downloadPdf(headers) {
+    server.use(http.get(api('/aggregate/report/:jobId'), () => new HttpResponse('%PDF-1.4', { status: 200, headers: { 'Content-Type': 'application/pdf', ...headers } })))
+    const entry = fx.historyEntry({ id: 'cj', question: 'Hva med skjermtid?' })
+    entry.result._job_id = 'job-1'
+    window.localStorage.setItem('digiung_lab.history', JSON.stringify([entry]))
+    URL.createObjectURL = vi.fn(() => 'blob:x')
+    URL.revokeObjectURL = vi.fn()
+    const names = []
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function () { names.push(this.download) })
+    const { user } = await renderApp()
+    await user.click(within(sidebar()).getByText('Hva med skjermtid?'))
+    await user.click(await screen.findByRole('link', { name: 'Last ned PDF' }))
+    await waitFor(() => expect(names).toHaveLength(1))
+    return names[0]
+  }
+
+  it('uses the name in an exposed Content-Disposition header', async () => {
+    const name = await downloadPdf({
+      'Content-Disposition': "attachment; filename*=UTF-8''Hva_med_skjermtid_.pdf",
+      'Access-Control-Expose-Headers': 'Content-Disposition',
+    })
+    expect(name).toBe('Hva_med_skjermtid_.pdf')
+  })
+
+  it('falls back to a name from the question when the header is not readable', async () => {
+    expect(await downloadPdf({})).toBe('Hva_med_skjermtid_.pdf')
   })
 })

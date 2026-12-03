@@ -1991,7 +1991,15 @@ class PollFailed extends Error {}
 // memory for an hour (JOB_TTL_SECONDS) and forgets on restart. Fetching it
 // here rather than navigating lets an expired job be explained instead of
 // leaving the user on a raw JSON error page.
-function ReportDownloads({ jobId }) {
+// The server names the file after the question (query_server.py
+// aggregate_report); the same name is built here when the browser can't read
+// Content-Disposition (it must be in the server's CORS expose headers).
+function reportFilename(question, fmt) {
+  const slug = [...(question || 'rapport').slice(0, 40)].map(c => /[\p{L}\p{N}]/u.test(c) ? c : '_').join('')
+  return `${slug || 'rapport'}.${fmt}`
+}
+
+function ReportDownloads({ jobId, question }) {
   const server = useContext(ServerContext).replace(/\/$/, '')
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
@@ -2009,7 +2017,7 @@ function ReportDownloads({ jobId }) {
       const blob = await res.blob()
       const cd = res.headers.get('Content-Disposition') || ''
       const m = /filename\*=UTF-8''([^;]+)/i.exec(cd) || /filename="?([^";]+)"?/i.exec(cd)
-      const name = m ? decodeURIComponent(m[1]) : `rapport.${fmt}`
+      const name = m ? decodeURIComponent(m[1]) : reportFilename(question, fmt)
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
       a.href = url
@@ -2145,7 +2153,7 @@ function AggregateResultCard({ data, onDismiss }) {
           </>
         )
       )}
-      {!isLoading && !data._error && data._job_id && <ReportDownloads jobId={data._job_id} />}
+      {!isLoading && !data._error && data._job_id && <ReportDownloads jobId={data._job_id} question={data.question} />}
     </div>
   )
 }
