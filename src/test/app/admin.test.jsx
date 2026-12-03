@@ -1,6 +1,6 @@
 // Characterization tests: the Settings modal and the three admin drawers.
 import { describe, it, expect, vi } from 'vitest'
-import { screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { delay, http, HttpResponse } from 'msw'
 import { server } from '../mocks/server.js'
 import * as fx from '../mocks/fixtures.js'
@@ -97,6 +97,7 @@ describe('admin rollback on close (H1)', () => {
         const name = new URL(request.url).searchParams.get('index_name')
         const entry = await request.json()
         writes.push(['POST', name, keyOf(entry)])
+        if (delays.post) await delay(delays.post)
         if (state.failPost) return HttpResponse.json({ error: 'disk full' }, { status: 500 })
         state[name] = [...state[name], entry]
         return HttpResponse.json({ entry })
@@ -148,6 +149,43 @@ describe('admin rollback on close (H1)', () => {
       ['DELETE', 'velferd', 'nav_2024.pdf'],
       ['POST', 'velferd', 'nav_2024.pdf'],
     ])
+  })
+
+  // Review B #4: a second close while the first rollback was still running
+  // started a second rollback, whose 404/409 answers were reported as failures.
+  it('a second close during a rollback does not start another one', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const alert = vi.spyOn(window, 'alert').mockImplementation(() => {})
+    const delays = {}
+    const { writes } = entriesServer({ delays })
+    const { user } = await renderApp()
+    await openSettingsRow(user, 'Administrer dokumentbank')
+    await deleteRow(user, 'Ungdata 2023')
+    delays.ungdata = 300   // the rollback's own list fetch is slow
+    delays.post = 200      // and so is the re-add
+    const backdrop = screen.getByText('Administrer dokumentbank').closest('aside').parentElement
+    fireEvent.mouseDown(backdrop)
+    fireEvent.mouseDown(backdrop)
+    await waitFor(() => expect(screen.queryByText('Administrer dokumentbank')).not.toBeInTheDocument(), { timeout: 3000 })
+    expect(writes).toEqual([
+      ['DELETE', 'ungdata', 'ungdata_2023.pdf'],
+      ['POST', 'ungdata', 'ungdata_2023.pdf'],
+    ])
+    expect(alert).not.toHaveBeenCalled()
+  })
+
+  it('counts an entry that is already back (409 duplicate) as undone', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const alert = vi.spyOn(window, 'alert').mockImplementation(() => {})
+    entriesServer()
+    server.use(http.post(api('/admin/entries'), () => HttpResponse.json(
+      { error: 'Entry exists', code: 'duplicate', conflict_key: 'ungdata_2023.pdf' }, { status: 409 })))
+    const { user } = await renderApp()
+    await openSettingsRow(user, 'Administrer dokumentbank')
+    await deleteRow(user, 'Ungdata 2023')
+    await closeDrawer(user)
+    await waitFor(() => expect(screen.queryByText('Administrer dokumentbank')).not.toBeInTheDocument())
+    expect(alert).not.toHaveBeenCalled()
   })
 
   it('reports a failed restore and keeps the panel open', async () => {

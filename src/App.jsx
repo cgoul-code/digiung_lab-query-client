@@ -4210,7 +4210,11 @@ function AdminView({ server, indexName, indexes, onSelectIndex, onBackToSearch, 
             method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(job.entry),
           })
-        if (!res.ok) throw new Error(res.statusText || `HTTP ${res.status}`)
+        // Already undone (by an earlier attempt or another admin): the entry is
+        // gone (404 on delete) or back (409 on re-add).
+        const alreadyDone = (job.kind === 'del' && res.status === 404)
+          || (job.kind === 'add' && res.status === 409)
+        if (!res.ok && !alreadyDone) throw new Error(res.statusText || `HTTP ${res.status}`)
         touchedRef.current.delete(job.key)
       } catch {
         // Keep going — a partial restore beats stopping halfway — but say so.
@@ -6946,26 +6950,33 @@ export default function App() {
   // session's changes before the panel goes away.
   const adminRollbackRef = useRef(null)
   const registerRollback = useCallback((fn) => { adminRollbackRef.current = fn }, [])
+  // Resolves true once the panel is closed. A second call while the first is
+  // still rolling back is ignored (review B #4): it would run the rollback
+  // twice and report the second run's 404/409s as failures.
+  const leavingAdminRef = useRef(false)
   const leaveAdmin = useCallback(async () => {
-    if (adminBusy) return
+    if (adminBusy || leavingAdminRef.current) return false
     if (adminPending) {
       if (!window.confirm(
         'Dokumentlisten er endret uten at dokumentbanken er oppdatert.\n\n'
         + 'Lukker du nå, forkastes endringene og listen settes tilbake slik den var '
         + 'da du åpnet panelet. Vil du beholde dem, kjør steg 2 «Bygg dokumentbanken» først.\n\n'
         + 'Lukke og forkaste endringene?'
-      )) return
+      )) return false
+      leavingAdminRef.current = true
       let outcome
       try { outcome = await adminRollbackRef.current?.() }
       catch (e) { outcome = { ok: false, message: `Endringene kunne ikke angres: ${e.message}` } }
+      finally { leavingAdminRef.current = false }
       if (outcome && !outcome.ok) {
         // Stay in the panel: the list is not what the user was promised.
         window.alert(outcome.message)
-        return
+        return false
       }
       setAdminPending(false)
     }
     setView('search')
+    return true
   }, [adminPending, adminBusy])
   const [themeName, setThemeName]       = useState(() => {
     try {
@@ -8224,11 +8235,17 @@ export default function App() {
         onOpenDocs={() => {
           setSettingsOpen(false); setSidebarOpen(false); setAnalysesOpen(false); setSkillsOpen(false); setEditSkillKey(''); setView('admin')
         }}
-        onOpenTemplates={() => {
-          setSettingsOpen(false); setSidebarOpen(false); leaveAdmin(); setSkillsOpen(false); setEditSkillKey(''); setAnalysesOpen(true)
+        onOpenTemplates={async () => {
+          setSettingsOpen(false); setSidebarOpen(false)
+          // The documents panel may refuse to close (a build running, the
+          // rollback declined or failed); then stay there.
+          if (!(await leaveAdmin())) return
+          setSkillsOpen(false); setEditSkillKey(''); setAnalysesOpen(true)
         }}
-        onOpenSkills={() => {
-          setSettingsOpen(false); setSidebarOpen(false); leaveAdmin(); closeAnalyses(); setSkillsOpen(true)
+        onOpenSkills={async () => {
+          setSettingsOpen(false); setSidebarOpen(false)
+          if (!(await leaveAdmin())) return
+          closeAnalyses(); setSkillsOpen(true)
         }}
       />
     </div>
