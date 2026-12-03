@@ -14,3 +14,35 @@ The React Compiler is not enabled on this template because of its impact on dev 
 ## Expanding the ESLint configuration
 
 If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+
+## Tester og API-adresse
+
+### `VITE_API_BASE_URL`
+
+Klienten henter alt fra API-et på `VITE_API_BASE_URL`. Uten variabelen brukes
+de gamle standardverdiene: `http://localhost:80` under `npm run dev` og
+Azure-tjenesten i produksjonsbygg. Variabelen leses ved bygging, så sett den
+før `npm run dev` eller `npm run build`, for eksempel i `.env.local`:
+
+```
+VITE_API_BASE_URL=https://min-api.example.org
+```
+
+Feltet «Server-URL» under Innstillinger starter på denne verdien og kan
+fortsatt overstyre den mens appen kjører (lagres ikke). Lenkene for å laste ned
+rapporter bruker alltid byggeverdien.
+
+### Kjøre testene
+
+- `npm test` kjører enhets- og integrasjonstestene (Vitest, Testing Library og
+  MSW i jsdom). API-et mockes i `src/test/mocks/`, med svar formet etter
+  `query_server.py`.
+- `npm run test:watch` kjører de samme testene på nytt ved endringer.
+- `npm run test:e2e` bygger appen mot `http://api.test`, starter
+  `vite preview` og kjører Playwright-røyktestene i `e2e/`. API-kallene
+  besvares av `page.route()` med de samme dataene, så ingen backend trengs.
+- `npm run lint` kjører ESLint.
+
+Testene i `src/test/app/` låser dagens oppførsel før `App.jsx` deles opp.
+Tester merket `it.fails` beskriver kjente feil: de viser ønsket oppførsel og
+forventes å feile til feilen er rettet. Da skal `it.fails` byttes til `it`.
