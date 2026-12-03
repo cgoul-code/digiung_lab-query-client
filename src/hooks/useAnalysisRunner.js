@@ -148,7 +148,9 @@ export function useAnalysisRunner({
       cancelRef.current.jobId = job_id
 
       const patch = (p) => setResults(prev => prev.map(r => r._id === placeholderId ? { ...r, ...p } : r))
-      patch({ _job_id: job_id })
+      // The job lives on this server only: a logg entry reopened after a
+      // Server-URL change must not ask another one for it.
+      patch({ _job_id: job_id, _server: server.replace(/\/$/, '') })
 
       let last = 0
       let done = false
@@ -206,7 +208,7 @@ export function useAnalysisRunner({
               id: convId, ts: finishedAt, mode: 'aggregate', queryType,
               index: selectedIndexRef.current, question: q,
               result: {
-                _type: 'aggregate', _id: placeholderId, _loading: false, _job_id: job_id, _finished_at: finishedAt,
+                _type: 'aggregate', _id: placeholderId, _loading: false, _job_id: job_id, _server: server.replace(/\/$/, ''), _finished_at: finishedAt,
                 question: q, query_type: queryType, index_name: selectedIndexRef.current, ...evt,
               },
             })

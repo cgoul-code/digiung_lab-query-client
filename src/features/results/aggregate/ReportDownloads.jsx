@@ -1,4 +1,4 @@
-import { useContext, useState } from 'react'
+import { useContext, useId, useState } from 'react'
 import { apiFetch } from '../../../api/client.js'
 import { ServerContext } from '../../../app/contexts.js'
 import { LoadingDots } from '../../../components/LoadingDots.jsx'
@@ -19,13 +19,16 @@ const FORMATS = [
 
 // An analysis reopened from the samtalelogg has no job behind it any more (or
 // only for what is left of the hour): say so, rather than hide the buttons.
-export function ReportDownloads({ jobId, finishedAt, question }) {
+// `jobServer` is the server that ran it (missing on entries saved before it
+// was stored); another server has never heard of the job.
+export function ReportDownloads({ jobId, jobServer, finishedAt, question }) {
   const narrow = useNarrow()
   const server = useContext(ServerContext).replace(/\/$/, '')
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const [openedAt] = useState(() => Date.now())
   const expired = !jobId || (finishedAt != null && openedAt - finishedAt > JOB_TTL_MS)
+  if (jobId && jobServer && jobServer !== server) return <ReportUnavailable otherServer={jobServer} />
   if (expired) return <ReportUnavailable />
   const download = async (e, href, fmt) => {
     e.preventDefault()
@@ -84,23 +87,27 @@ export function ReportDownloads({ jobId, finishedAt, question }) {
   )
 }
 
-function ReportUnavailable() {
+function ReportUnavailable({ otherServer }) {
   const narrow = useNarrow()
+  const id = useId()
   return (
     <div style={{ marginTop: 18, paddingTop: 14, borderTop: `1px solid ${C.border}` }}>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         {FORMATS.map(({ fmt, label }) => (
-          <button key={fmt} type="button" disabled aria-describedby="report-unavailable" style={{
+          <button key={fmt} type="button" disabled aria-describedby={id} style={{
             fontSize: 13, color: C.textFaint, padding: '7px 14px', borderRadius: 8, fontWeight: 500,
             border: `1px solid ${C.border}`, background: C.bg, fontFamily: 'inherit', cursor: 'not-allowed',
             ...tapTarget(narrow),
           }}>{label}</button>
         ))}
       </div>
-      <div id="report-unavailable" style={{ fontSize: 12.5, color: C.textMute, marginTop: 8, lineHeight: 1.5 }}>
-        Rapporten kan bare lastes ned den første timen etter at analysen er kjørt. Serveren har ikke
-        lenger denne analysen, så kjør den på nytt for å få .docx eller PDF. «Kopier» og «.md» øverst
-        i kortet virker fortsatt.
+      <div id={id} style={{ fontSize: 12.5, color: C.textMute, marginTop: 8, lineHeight: 1.5 }}>
+        {otherServer
+          ? <>Analysen ble kjørt på en annen server ({otherServer}), så rapporten kan ikke lastes ned
+            herfra. Bytt tilbake til den serveren, eller kjør analysen på nytt.</>
+          : <>Rapporten kan bare lastes ned den første timen etter at analysen er kjørt. Serveren har ikke
+            lenger denne analysen, så kjør den på nytt for å få .docx eller PDF.</>}
+        {' '}«Kopier» og «.md» øverst i kortet virker fortsatt.
       </div>
     </div>
   )

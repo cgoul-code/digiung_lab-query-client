@@ -118,7 +118,7 @@ export function AggregateResultCard({ data, onDismiss }) {
         )
       )}
       {!isLoading && !data._error && !data._cancelled && (
-        <ReportDownloads jobId={data._job_id} finishedAt={data._finished_at} question={data.question} />
+        <ReportDownloads jobId={data._job_id} jobServer={data._server} finishedAt={data._finished_at} question={data.question} />
       )}
     </div>
   )
