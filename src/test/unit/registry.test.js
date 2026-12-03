@@ -1,11 +1,11 @@
-import { describe, it, expect, afterEach } from 'vitest'
-import { BUILTIN_QUERY_TYPES } from '../../content/queryTypes.js'
 import { EXAMPLE_QUESTIONS } from '../../content/examples.js'
+import { BUILTIN_QUERY_TYPES } from '../../content/queryTypes.js'
+import { conversationTitle } from '../../lib/history.js'
 import {
-  QUERY_TYPES, QUERY_TYPE_DEFS, defaultQueryTypeKeys, examplesFor, outputKeyFor,
+  defaultQueryTypeKeys, examplesFor, outputKeyFor, QUERY_TYPE_DEFS, QUERY_TYPES,
   queryTypesForIndex, registerExampleQuestions, registerQueryTypes, specFor,
 } from '../../lib/registry.js'
-import { conversationTitle } from '../../lib/history.js'
+import { describe, it, expect, afterEach } from 'vitest'
 
 describe('query type registry', () => {
   afterEach(() => registerQueryTypes({}))
