@@ -53,7 +53,8 @@ forventes å feile til feilen er rettet. Da skal `it.fails` byttes til `it`.
 Avhengighetene går nedover i lista: `features/` kan bruke alt under seg, men
 `lib/`, `api/`, `content/` og `theme/` importerer ikke komponenter.
 
-- `src/app/` – rotkomponenten `App`, toppfeltet og de delte kontekstene.
+- `src/app/` – rotkomponenten `App`, toppfeltet, adminpanelene og de delte
+  kontekstene.
 - `src/api/` – `fetch`-hjelpere (`apiFetch`, `fetchWithRetry`) og én modul per
   API-område. Funksjonene tar server-URL-en som første argument og returnerer
   `Response`.
