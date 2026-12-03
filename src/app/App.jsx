@@ -26,7 +26,7 @@ import { useServerUrl } from '../hooks/useServerUrl.js'
 import { useCompact, useNarrow } from '../hooks/useMediaQuery.js'
 import { useSidebarOpen } from '../hooks/useSidebarOpen.js'
 import { useTheme } from '../hooks/useTheme.js'
-import { QUERY_TYPES } from '../lib/registry.js'
+import { QUERY_TYPES, examplesFor } from '../lib/registry.js'
 import { lockedWhile, setTouchLayout } from '../theme/styles.js'
 import { C, card } from '../theme/theme.js'
 import { AdminPanels } from './AdminPanels.jsx'
@@ -306,6 +306,8 @@ export function App() {
             activeSkill={activeSkill}
             newSkillSession={newSkillSession}
             cancelRun={cancelRun}
+            examples={selectedIndex ? examplesFor(selectedIndex) : []}
+            indexName={selectedIndex}
           />
 
           {/* Options row: filters + advanced */}
@@ -355,7 +357,7 @@ export function App() {
 
         {/* Results */}
         {results.length === 0 && !loading && !offline && (
-          <EmptyState indexName={selectedIndex} onPick={q => runQuery(q)} />
+          <EmptyState />
         )}
         {/* Clears the sticky top bar when a run scrolls here. */}
         <div id={RESULTS_ID} style={{ scrollMarginTop: narrow ? 76 : 72 }}>

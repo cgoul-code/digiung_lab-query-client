@@ -44,6 +44,9 @@ export function AnalysisIcon(p) {
 export function SkillIcon(p) {
   return <Glyph data-icon="skill" {...p}><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z" /></Glyph>
 }
+export function LightbulbIcon(p) {
+  return <Glyph {...p}><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5" /><path d="M9 18h6" /><path d="M10 22h4" /></Glyph>
+}
 export function CheckIcon(p) {
   return <Glyph {...p}><path d="M20 6 9 17l-5-5" /></Glyph>
 }

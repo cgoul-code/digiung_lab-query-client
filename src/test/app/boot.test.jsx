@@ -49,11 +49,15 @@ describe('boot', () => {
     expect(screen.getByPlaceholderText('Finn gjennomgående temaer')).toBeInTheDocument()
   })
 
-  it('shows the stored example questions for the bank in the empty state', async () => {
-    await renderApp()
+  it('points to «Eksempler» from the empty state, which offers the stored questions', async () => {
+    const { user } = await renderApp()
     expect(screen.getByText('Klar til å analysere på tvers av dokumentene')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Hva sier rapportene om skjermtid?' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Hvordan har ensomhet utviklet seg?' })).toBeInTheDocument()
+    expect(screen.getByText('Skriv et spørsmål over, eller velg et under «Eksempler».')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Hva sier rapportene om skjermtid?' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Eksempler' }))
+    const dialog = screen.getByRole('dialog', { name: 'Eksempler på spørsmål' })
+    expect(within(dialog).getByRole('button', { name: 'Hva sier rapportene om skjermtid?' })).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: 'Hvordan har ensomhet utviklet seg?' })).toBeInTheDocument()
   })
 
   it('blocks analysis with a banner while /health is not ready', async () => {
