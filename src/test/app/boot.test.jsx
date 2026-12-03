@@ -59,11 +59,63 @@ describe('boot', () => {
   it('blocks analysis with a banner while /health is not ready', async () => {
     server.use(http.get(api('/health'), () => HttpResponse.json(fx.healthLoading)))
     render(<App />)
-    expect(await screen.findByText('Laster inn dokumentbanker…')).toBeInTheDocument()
-    expect(screen.getByText('Laster dokumentbanker (1/2)…')).toBeInTheDocument()
-    expect(screen.getByText(/1\/2 dokumentbanker lastet · gjenstår: velferd/)).toBeInTheDocument()
+    expect(await screen.findByText('Laster dokumentbanker: 1 av 2')).toBeInTheDocument()
+    const bar = screen.getByRole('progressbar', { name: 'Laster dokumentbanker' })
+    expect(bar).toHaveAttribute('aria-valuenow', '1')
+    expect(bar).toHaveAttribute('aria-valuemax', '2')
     expect(screen.getByRole('button', { name: 'Analyser' })).toBeDisabled()
   })
+
+  it('shows a progress bar that moves as /health reports more banks loaded', async () => {
+    // The server loads its banks one at a time; each poll knows one more.
+    const sequence = [
+      { status: 'loading', ready: false, message: '', expected: [], loaded: [], failed: {} },
+      { ...fx.healthLoading, expected: ['ungdata', 'velferd', 'barnevern'], loaded: [] },
+      { ...fx.healthLoading, expected: ['ungdata', 'velferd', 'barnevern'], loaded: ['ungdata'] },
+      { status: 'error', ready: false, message: 'Klarte ikke å laste indeks(er): velferd',
+        expected: ['ungdata', 'velferd', 'barnevern'], loaded: ['ungdata'], failed: { velferd: 'Kunne ikke laste indeksen.' } },
+      { ...fx.healthReady, expected: ['ungdata', 'velferd', 'barnevern'], loaded: ['ungdata', 'velferd', 'barnevern'] },
+    ]
+    let calls = 0
+    server.use(http.get(api('/health'), () =>
+      HttpResponse.json(sequence[Math.min(calls++, sequence.length - 1)], { status: calls < sequence.length ? 503 : 200 })))
+    render(<App />)
+
+    // Nothing known yet: an indeterminate bar, no values.
+    const first = await screen.findByRole('progressbar', { name: 'Laster dokumentbanker' })
+    expect(first).not.toHaveAttribute('aria-valuenow')
+    expect(first).toHaveAttribute('aria-valuetext', 'Starter opp')
+
+    expect(await screen.findByText('Laster dokumentbanker: 0 av 3', {}, { timeout: 4000 })).toBeInTheDocument()
+    let bar = screen.getByRole('progressbar', { name: 'Laster dokumentbanker' })
+    expect(bar).toHaveAttribute('aria-valuemin', '0')
+    expect(bar).toHaveAttribute('aria-valuemax', '3')
+    expect(bar).toHaveAttribute('aria-valuenow', '0')
+    // Labels from /bank-labels where the bank has one, the key otherwise.
+    expect(screen.getByText('Laster nå:').textContent).toBe('Laster nå: Ungdata-rapporter')
+
+    expect(await screen.findByText('Laster dokumentbanker: 1 av 3', {}, { timeout: 4000 })).toBeInTheDocument()
+    bar = screen.getByRole('progressbar', { name: 'Laster dokumentbanker' })
+    expect(bar).toHaveAttribute('aria-valuenow', '1')
+    expect(bar).toHaveAttribute('aria-valuetext', '1 av 3 dokumentbanker lastet')
+    const chips = within(screen.getByRole('list', { name: 'Dokumentbanker' })).getAllByRole('listitem')
+    expect(chips.map(c => [c.textContent, c.dataset.status])).toEqual([
+      ['Ungdata-rapporter (lastet)', 'loaded'],
+      ['Velferd og NAV (laster)', 'loading'],
+      ['barnevern (venter)', 'pending'],
+    ])
+
+    // A failed bank shows as such while the rest go on loading.
+    expect(await screen.findByText('Serveren er ikke klar', {}, { timeout: 4000 })).toBeInTheDocument()
+    bar = screen.getByRole('progressbar', { name: 'Laster dokumentbanker' })
+    expect(bar).toHaveAttribute('aria-valuetext', '1 av 3 dokumentbanker lastet, 1 feilet')
+    const failed = within(screen.getByRole('list', { name: 'Dokumentbanker' })).getByText('Velferd og NAV').closest('li')
+    expect(failed).toHaveAttribute('data-status', 'failed')
+    expect(failed).toHaveAttribute('title', 'Feilet: Kunne ikke laste indeksen.')
+
+    await waitFor(() => expect(screen.queryByRole('progressbar')).not.toBeInTheDocument(), { timeout: 4000 })
+    expect(screen.getByRole('button', { name: 'Analyser' })).toBeEnabled()
+  }, 15000)
 
   it('hides the health banner and enables "Analyser" once ready', async () => {
     await renderApp()

@@ -24,6 +24,48 @@ body { background: #fff; }
   from { transform: translateX(-100%); }
   to { transform: translateX(286%); }
 }
+/* Dokumentbanker loading on the server (features/query/HealthBanner.jsx).
+   The track before the server says how many banks there are travels like the
+   reindex bar; the bar itself grows as banks finish, and the bank loading now
+   pulses. */
+.health-bar-indeterminate {
+  position: relative;
+}
+.health-bar-indeterminate::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 35%;
+  border-radius: 99px;
+  background: currentColor;
+  animation: reindex-travel 1.4s ease-in-out infinite;
+}
+.health-bar-fill {
+  height: 100%;
+  transition: width .4s ease-out;
+}
+.health-pulse {
+  animation: health-pulse 1.2s ease-in-out infinite;
+}
+@keyframes health-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.35; transform: scale(0.8); }
+}
+/* Less motion asked for: nothing travels or pulses. The indeterminate tracks
+   fill evenly at half strength so they still read as "working". */
+@media (prefers-reduced-motion: reduce) {
+  .reindex-bar-indeterminate::after,
+  .health-bar-indeterminate::after {
+    animation: none;
+    width: 100%;
+    opacity: 0.35;
+  }
+  .health-pulse { animation: none; }
+  .health-bar-fill { transition: none; }
+}
+
 /* One visible focus ring for keyboard users, in the theme's accent (set on
    <html> by applyTheme), so it reads on both the light and the dark ramp. */
 :focus-visible {
