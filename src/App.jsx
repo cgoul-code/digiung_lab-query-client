@@ -1955,6 +1955,11 @@ function ProgressBar({ index, total, tittel, nodeMessage }) {
   )
 }
 
+// Waits between retries of a failed aggregate poll; one entry per retry.
+const POLL_RETRY_DELAYS = [800, 1600, 3200]
+// A poll failure with a message meant for the user as is.
+class PollFailed extends Error {}
+
 function AggregateResultCard({ data, onDismiss }) {
   const bankName = useBankName()
   const qt = QUERY_TYPES.find(q => q.key === data.query_type)
@@ -1980,7 +1985,12 @@ function AggregateResultCard({ data, onDismiss }) {
         <ProgressBar index={data._docIndex ?? 0} total={data._docTotal ?? 0}
           tittel={data._docTittel} nodeMessage={data._nodeMessage} />
       )}
-      {!isLoading && (
+      {!isLoading && data._error && (
+        <div role="alert" style={{ fontSize: 14, color: C.danger }}>
+          {data._error === true ? 'Analysen feilet.' : data._error}
+        </div>
+      )}
+      {!isLoading && !data._error && (
         <div style={{ display: 'flex', gap: 32, marginBottom: 20, flexWrap: 'wrap', alignItems: 'flex-end' }}>
           <Figure value={data.documents_visited} label="dokumenter besøkt" accent />
           <Figure value={data.documents_with_findings} label="med funn" />
@@ -1990,7 +2000,7 @@ function AggregateResultCard({ data, onDismiss }) {
         </div>
       )}
 
-      {!isLoading && spec && (() => {
+      {!isLoading && !data._error && spec && (() => {
         const leadTop = spec.topFields.filter(f => f.lead)
         const tailTop = spec.topFields.filter(f => !f.lead)
         const hasTop  = spec.topFields.some(f => (data[f.key] || []).length > 0)
@@ -2020,7 +2030,7 @@ function AggregateResultCard({ data, onDismiss }) {
         )
       })()}
 
-      {!isLoading && !spec && (
+      {!isLoading && !data._error && !spec && (
         data.aggregated === false ? (
           // No synthesis ran, so there are no findings to group documents under.
           <>
@@ -2040,7 +2050,7 @@ function AggregateResultCard({ data, onDismiss }) {
           </>
         )
       )}
-      {!isLoading && data._job_id && (
+      {!isLoading && !data._error && data._job_id && (
         <div style={{ marginTop: 18, paddingTop: 14, borderTop: `1px solid ${C.border}`, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           {[
             { fmt: '', label: 'Last ned rapport (.docx)' },
@@ -7282,11 +7292,31 @@ export default function App() {
 
       let last = 0
       let done = false
+      let failures = 0
       while (!done) {
-        await new Promise(r => setTimeout(r, 600))
-        const pollRes = await fetch(`${server.replace(/\/$/, '')}/aggregate/stream/${job_id}?last=${last}`)
-        if (!pollRes.ok) break
-        const poll = await pollRes.json()
+        await new Promise(r => setTimeout(r, failures ? POLL_RETRY_DELAYS[failures - 1] : 600))
+        if (cancelRef.current.cancelled && failures) throw new DOMException('Avbrutt', 'AbortError')
+        let poll
+        try {
+          const pollRes = await fetch(`${server.replace(/\/$/, '')}/aggregate/stream/${job_id}?last=${last}`)
+          // The job store lives in server memory: a 404 means it is gone
+          // (restart, or expired) and retrying cannot bring it back.
+          if (pollRes.status === 404) {
+            throw new PollFailed('Analysejobben finnes ikke lenger på serveren (serveren kan ha startet på nytt). Start analysen på nytt.')
+          }
+          if (!pollRes.ok) throw new Error(`HTTP ${pollRes.status}`)
+          poll = await pollRes.json()
+        } catch (e) {
+          if (e instanceof PollFailed) throw e
+          // A 502/504 from the front end or a dropped connection is often
+          // momentary while the job keeps running — retry a few times.
+          if (failures >= POLL_RETRY_DELAYS.length) {
+            throw new PollFailed(`Nettverksfeil: mistet kontakten med serveren under analysen (${e.message}).`)
+          }
+          failures++
+          continue
+        }
+        failures = 0
 
         for (const evt of poll.events) {
           if (evt.event === 'node') {
@@ -7340,9 +7370,10 @@ export default function App() {
         setStatus('Avbrutt av bruker')
         setResults(prev => prev.map(r => r._loading ? { ...r, _loading: false, _cancelled: true } : r))
       } else {
+        const message = e instanceof PollFailed ? e.message : `Nettverksfeil: ${e.message}`
         setStatusErr(true)
-        setStatus(`Nettverksfeil: ${e.message}`)
-        setResults(prev => prev.map(r => r._loading ? { ...r, _loading: false, _error: true } : r))
+        setStatus(message)
+        setResults(prev => prev.map(r => r._loading ? { ...r, _loading: false, _error: message } : r))
       }
     } finally {
       cancelRef.current = { controller: null, jobId: null, cancelled: false }

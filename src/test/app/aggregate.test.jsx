@@ -131,43 +131,47 @@ describe('aggregate analysis', () => {
     const { user } = await renderApp()
     await waitFor(() => expect(screen.getByRole('button', { name: 'Analyser' })).toBeEnabled())
     await user.click(screen.getByRole('button', { name: 'Analyser' }))
-    expect(await screen.findByText('Nettverksfeil: server_not_ready')).toBeInTheDocument()
+    expect(await screen.findAllByText('Nettverksfeil: server_not_ready')).not.toHaveLength(0)
   })
 
-  it('current behaviour: a network error while polling marks the run failed', async () => {
-    server.use(http.get(api('/aggregate/stream/:jobId'), () => HttpResponse.error()))
+  it('a network error while polling is retried, then ends the run with an error on the card (H2)', async () => {
+    let polls = 0
+    server.use(http.get(api('/aggregate/stream/:jobId'), () => { polls++; return HttpResponse.error() }))
     const { user } = await renderApp()
     await waitFor(() => expect(screen.getByRole('button', { name: 'Analyser' })).toBeEnabled())
     await user.click(screen.getByRole('button', { name: 'Analyser' }))
-    expect(await screen.findByText(/^Nettverksfeil: /, {}, POLL_WAIT)).toBeInTheDocument()
-    expect(screen.queryByText('kjører…')).not.toBeInTheDocument()
+    expect(await screen.findAllByText(/^Nettverksfeil: /, {}, { timeout: 10000 })).not.toHaveLength(0)
+    expect(polls).toBe(4)   // the first try plus three retries
+    expect(within(resultCard()).queryByText('kjører…')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Analyser' })).toBeInTheDocument()
   })
 
-  // Audit H2: a non-OK poll (job gone after a restart, 502 from the front end)
-  // breaks the loop but leaves the placeholder card loading forever, with no
-  // way to dismiss it.
-  it('current behaviour (H2): a 404 while polling leaves the card stuck in "kjører…"', async () => {
-    server.use(http.get(api('/aggregate/stream/:jobId'), () => HttpResponse.json({ error: 'Job not found' }, { status: 404 })))
+  it('a transient 502 while polling is retried and the run completes (H2)', async () => {
+    let failed = false
+    server.use(http.get(api('/aggregate/stream/:jobId'), ({ request }) => {
+      if (!failed) { failed = true; return new HttpResponse('<html>Bad Gateway</html>', { status: 502, headers: { 'Content-Type': 'text/html' } }) }
+      const last = Number(new URL(request.url).searchParams.get('last'))
+      return HttpResponse.json({ status: 'done', events: [fx.aggregateResultEvent({ question: '' })].slice(last), total: 1 })
+    }))
     const { user } = await renderApp()
     await waitFor(() => expect(screen.getByRole('button', { name: 'Analyser' })).toBeEnabled())
     await user.click(screen.getByRole('button', { name: 'Analyser' }))
-    // The run itself ends (the button comes back)...
-    await screen.findByRole('button', { name: 'Analyser' }, POLL_WAIT)
-    // ...but the card still says it is running and cannot be dismissed.
-    const card = resultCard()
-    expect(within(card).getByText('kjører…')).toBeInTheDocument()
-    expect(within(card).queryByRole('button', { name: 'Fjern resultatet fra visningen' })).not.toBeInTheDocument()
-    expect(screen.getByText('Analyserer dokumenter — dette tar 1–3 min…')).toBeInTheDocument()
+    expect(await screen.findByText('Økt skjermtid', {}, POLL_WAIT)).toBeInTheDocument()
   })
 
-  it.fails('desired (H2): a 404 while polling ends the run with an error', async () => {
+  // Audit H2: a non-OK poll (job gone after a restart) used to break the loop
+  // but leave the placeholder card loading forever, with no way to dismiss it.
+  it('a 404 while polling ends the run with an error that can be dismissed (H2)', async () => {
     server.use(http.get(api('/aggregate/stream/:jobId'), () => HttpResponse.json({ error: 'Job not found' }, { status: 404 })))
     const { user } = await renderApp()
     await waitFor(() => expect(screen.getByRole('button', { name: 'Analyser' })).toBeEnabled())
     await user.click(screen.getByRole('button', { name: 'Analyser' }))
     await screen.findByRole('button', { name: 'Analyser' }, POLL_WAIT)
-    expect(within(resultCard()).queryByText('kjører…')).not.toBeInTheDocument()
+    const card = resultCard()
+    expect(within(card).queryByText('kjører…')).not.toBeInTheDocument()
+    expect(within(card).getByText(/Analysejobben finnes ikke lenger på serveren/)).toBeInTheDocument()
+    await user.click(within(card).getByRole('button', { name: 'Fjern resultatet fra visningen' }))
+    expect(screen.queryByText('Aggregert analyse')).not.toBeInTheDocument()
   })
 
   it('dismissing a finished result removes the card but keeps the log entry', async () => {
