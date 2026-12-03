@@ -1556,7 +1556,9 @@ function StructuredItem({ item, fields }) {
 // and the per-document pass are separate LLM calls, so spacing and casing can't
 // be relied on.
 // Applied to whatever must not be touched while a job runs. Inert rather than
-// hidden: you can still read what's there, it just can't be clicked.
+// hidden: you can still read what's there, it just can't be clicked. The style
+// only blocks the mouse, so every container using it also gets the `inert`
+// attribute (keyboard and assistive tech), and key controls `disabled`.
 function lockedWhile(locked) {
   return locked ? { pointerEvents: 'none', opacity: 0.4, userSelect: 'none' } : null
 }
@@ -3463,7 +3465,7 @@ function ListLoading() {
 function StepSection({ step, title, description, action, children, locked, muted }) {
   return (
     <section style={{ marginBottom: 24 }} aria-busy={locked || undefined}>
-      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, marginBottom: 10, flexWrap: 'wrap', ...lockedWhile(locked) }}>
+      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, marginBottom: 10, flexWrap: 'wrap', ...lockedWhile(locked) }} inert={locked || undefined} aria-disabled={locked || undefined}>
         <div style={{
           flexShrink: 0, width: 26, height: 26, borderRadius: 999,
           boxSizing: 'border-box',
@@ -3479,7 +3481,7 @@ function StepSection({ step, title, description, action, children, locked, muted
         </div>
         {action && <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>{action}</div>}
       </div>
-      <div style={{ marginLeft: 12, paddingLeft: 24, borderLeft: `2px solid ${C.border}`, ...lockedWhile(locked) }}>
+      <div style={{ marginLeft: 12, paddingLeft: 24, borderLeft: `2px solid ${C.border}`, ...lockedWhile(locked) }} inert={locked || undefined} aria-disabled={locked || undefined}>
         {children}
       </div>
     </section>
@@ -4374,7 +4376,7 @@ function AdminView({ server, indexName, indexes, onSelectIndex, onBackToSearch, 
       {/* Hidden while the new-bank form is up: picking a different bank there
           has no bearing on the one being created. */}
       {!creatingIndex && (
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 16, ...lockedWhile(!!runningJob) }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 16, ...lockedWhile(!!runningJob) }} inert={!!runningJob || undefined} aria-disabled={!!runningJob || undefined}>
         <label htmlFor="admin-index" style={{ fontSize: 13, color: C.textMute }}>Dokumentbank:</label>
         <select
           id="admin-index"
@@ -4804,7 +4806,7 @@ function AdminView({ server, indexName, indexes, onSelectIndex, onBackToSearch, 
               : <div style={{ fontSize: 12.5, color: C.textFaint }}>Velg en dokumentbank først.</div>}
           </StepSection>
 
-          <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 4, ...lockedWhile(!!runningJob) }}>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 4, ...lockedWhile(!!runningJob) }} inert={!!runningJob || undefined} aria-disabled={!!runningJob || undefined}>
             <button onClick={onBackToSearch} style={btn.ghost} title="Lukk">Lukk og gå til analysen</button>
           </div>
         </>
@@ -6684,7 +6686,9 @@ function AdminDrawer({ open, onClose, children }) {
   )
 }
 
-function ConversationSidebar({ open, onToggle, history, activeId, onSelect, onDelete, onClear, user }) {
+// `locked` while a run is active: opening an entry then would replace the
+// run's placeholder card and orphan its result (audit H8).
+function ConversationSidebar({ open, onToggle, history, activeId, onSelect, onDelete, onClear, user, locked }) {
   const frame = {
     position: 'sticky', top: SIDEBAR_TOP, alignSelf: 'flex-start',
     height: `calc(100vh - ${SIDEBAR_TOP}px)`,
@@ -6728,7 +6732,13 @@ function ConversationSidebar({ open, onToggle, history, activeId, onSelect, onDe
         }}><ChevronLeftIcon /></button>
       </div>
 
-      <div style={{ flex: 1, overflowY: 'auto', padding: '8px' }}>
+      {locked && history.length > 0 && (
+        <div style={{ fontSize: 11.5, color: C.textMute, padding: '6px 12px 0' }}>
+          Loggen er låst mens analysen kjører.
+        </div>
+      )}
+      <div style={{ flex: 1, overflowY: 'auto', padding: '8px', ...lockedWhile(locked) }}
+        inert={locked || undefined} aria-disabled={locked || undefined}>
         {history.length === 0 ? (
           <div style={{ fontSize: 12, color: C.textFaint, padding: '12px 8px', lineHeight: 1.5 }}>
             Ingen samtaler ennå. Søk eller kjør en analyse, så dukker den opp her.
@@ -6736,7 +6746,7 @@ function ConversationSidebar({ open, onToggle, history, activeId, onSelect, onDe
         ) : history.map(entry => {
           const active = entry.id === activeId
           return (
-            <div key={entry.id} onClick={() => onSelect(entry)} title={conversationTitle(entry)}
+            <div key={entry.id} onClick={() => { if (!locked) onSelect(entry) }} title={conversationTitle(entry)}
               style={{
                 position: 'relative', padding: '8px 26px 8px 10px', marginBottom: 4,
                 borderRadius: 8, cursor: 'pointer',
@@ -6761,7 +6771,7 @@ function ConversationSidebar({ open, onToggle, history, activeId, onSelect, onDe
                 )}
                 <span>{relTime(entry.ts)}</span>
               </div>
-              <button onClick={e => { e.stopPropagation(); onDelete(entry.id) }} title="Slett samtale"
+              <button disabled={locked} onClick={e => { e.stopPropagation(); onDelete(entry.id) }} title="Slett samtale"
                 style={{
                   position: 'absolute', top: 6, right: 6, width: 18, height: 18, padding: 0,
                   border: 'none', background: 'transparent', color: C.textFaint,
@@ -6776,8 +6786,8 @@ function ConversationSidebar({ open, onToggle, history, activeId, onSelect, onDe
 
       {history.length > 0 && (
         <div style={{ borderTop: `1px solid ${C.border}`, padding: '8px 12px' }}>
-          <button onClick={onClear} style={{
-            width: '100%', padding: '7px 10px', borderRadius: 8,
+          <button onClick={onClear} disabled={locked} style={{
+            width: '100%', padding: '7px 10px', borderRadius: 8, ...lockedWhile(locked),
             border: `1px solid ${C.border}`, background: C.bg, color: C.danger,
             cursor: 'pointer', fontSize: 12, fontWeight: 600, fontFamily: 'inherit',
           }}>Tøm hele loggen</button>
@@ -7666,10 +7676,11 @@ export default function App() {
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             {indexes.length > 0 && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, ...lockedWhile(loading) }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, ...lockedWhile(loading) }} inert={loading || undefined} aria-disabled={loading || undefined}>
                 <span style={{ fontSize: 12, color: C.textFaint }}>Dokumentbank:</span>
                 <select
                   value={selectedIndex}
+                  disabled={loading}
                   onChange={e => {
                     selectedIndexRef.current = e.target.value
                     setSelectedIndex(e.target.value)
@@ -7709,6 +7720,7 @@ export default function App() {
           onDelete={deleteConversation}
           onClear={clearHistory}
           user={currentUser}
+          locked={loading}
         />
         <AdminDrawer open={view === 'admin'} onClose={leaveAdmin}>
           <AdminView
@@ -7816,7 +7828,7 @@ export default function App() {
           </div>
         )}
         {/* Analysetype */}
-        <div style={{ marginBottom: 16, ...lockedWhile(loading) }}>
+        <div style={{ marginBottom: 16, ...lockedWhile(loading) }} inert={loading || undefined} aria-disabled={loading || undefined}>
           {!availableQueryTypes ? (
             <div style={{
               padding: '12px 14px', borderRadius: 10, fontSize: 13, lineHeight: 1.5,
@@ -7840,7 +7852,7 @@ export default function App() {
                 // The card is a button, so the pencil has to sit beside it
                 // rather than inside it.
                 <div key={qt.key} style={{ position: 'relative', display: 'flex' }}>
-                  <button onClick={() => { setQueryType(qt.key); setActiveSkill('') }} style={{
+                  <button disabled={loading} onClick={() => { setQueryType(qt.key); setActiveSkill('') }} style={{
                     flex: 1, minWidth: 0,
                     padding: '16px', borderRadius: 12, cursor: 'pointer', textAlign: 'left',
                     border: `1px solid ${C.border}`,
@@ -7859,6 +7871,7 @@ export default function App() {
                   }} />
                   {editable && (
                     <button
+                      disabled={loading}
                       onClick={() => openTemplateEditor(qt.key)}
                       title={`Rediger «${qt.label}»`}
                       aria-label={`Rediger analysemalen ${qt.label}`}
@@ -7883,7 +7896,7 @@ export default function App() {
                   const active = activeSkill === s.key
                   return (
                     <div key={s.key} style={{ position: 'relative', display: 'flex' }}>
-                      <button onClick={() => setActiveSkill(s.key)} style={{
+                      <button disabled={loading} onClick={() => setActiveSkill(s.key)} style={{
                         flex: 1, minWidth: 0,
                         padding: '16px', borderRadius: 12, cursor: 'pointer', textAlign: 'left',
                         border: `1px dashed ${C.borderHi}`,
@@ -7912,7 +7925,7 @@ export default function App() {
             </>
           )}
           {activeSkill && (
-          <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, marginTop: 12, cursor: skillIsDialog ? 'default' : 'pointer', ...lockedWhile(loading) }}>
+          <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, marginTop: 12, cursor: skillIsDialog ? 'default' : 'pointer', ...lockedWhile(loading) }} inert={loading || undefined} aria-disabled={loading || undefined}>
             <input type="checkbox" checked={chatOn} disabled={skillIsDialog} onChange={e => setSkillChat(e.target.checked)} style={{ marginTop: 3 }} />
             <span>
               <span style={{ fontSize: 13, color: C.text }}>
@@ -7942,7 +7955,7 @@ export default function App() {
 
         {/* Search input — large, prominent */}
         <div style={{ ...card, padding: '1rem 1.25rem', marginBottom: 14 }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 6, ...lockedWhile(loading) }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 6, ...lockedWhile(loading) }} inert={loading || undefined} aria-disabled={loading || undefined}>
             <label htmlFor="analysis-question" style={{ ...metaLabel }}>Spørsmål til dokumentene</label>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               <label htmlFor="analysis-language" style={{ ...metaLabel }}>Svarspråk</label>
@@ -7960,7 +7973,7 @@ export default function App() {
             </div>
           </div>
           <div style={{ display: 'flex', gap: 10 }}>
-            <div style={{ flex: 1, position: 'relative', display: 'flex', ...lockedWhile(loading) }}>
+            <div style={{ flex: 1, position: 'relative', display: 'flex', ...lockedWhile(loading) }} inert={loading || undefined} aria-disabled={loading || undefined}>
               <input
                 id="analysis-question"
                 value={question}
@@ -8014,7 +8027,7 @@ export default function App() {
           </div>
 
           {/* Options row: filters + advanced */}
-          <div style={{ display: 'flex', gap: 18, marginTop: 14, flexWrap: 'wrap', ...lockedWhile(loading) }}>
+          <div style={{ display: 'flex', gap: 18, marginTop: 14, flexWrap: 'wrap', ...lockedWhile(loading) }} inert={loading || undefined} aria-disabled={loading || undefined}>
             <SectionToggle open={filtersOpen} onToggle={() => setFiltersOpen(p => !p)} label="Filtre" badge={activeCount} />
             <SectionToggle open={advancedOpen} onToggle={() => setAdvancedOpen(p => !p)} label="Analysedybde" />
             <SectionToggle open={promptsOpen} onToggle={() => setPromptsOpen(p => !p)} label="Se instruksjonene" />

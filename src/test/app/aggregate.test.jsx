@@ -247,3 +247,45 @@ describe('report downloads (H6)', () => {
     expect(await screen.findByText(/Rapporten er ikke lenger tilgjengelig/)).toBeInTheDocument()
   })
 })
+
+// Audit H8/H9: controls that must not change during a run were only
+// mouse-blocked (pointer-events), and the samtalelogg stayed usable.
+describe('locked controls during a run (H8)', () => {
+  const runForever = () => server.use(http.get(api('/aggregate/stream/:jobId'),
+    () => HttpResponse.json({ status: 'running', events: [], total: 0 })))
+
+  it('disables the bank selector and template tiles, not just for the mouse', async () => {
+    runForever()
+    const { user, bankSelect } = await renderApp()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Analyser' })).toBeEnabled())
+    await user.click(screen.getByRole('button', { name: 'Analyser' }))
+    await screen.findByText('kjører…')
+    expect(bankSelect).toBeDisabled()
+    expect(bankSelect.closest('[inert]')).not.toBeNull()
+    expect(screen.getByRole('button', { name: /^Personas/ })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Rediger analysemalen Temaanalyse' })).toBeDisabled()
+    // Keyboard: a disabled select ignores the change.
+    bankSelect.focus()
+    await user.keyboard('{ArrowDown}')
+    expect(bankSelect).toHaveValue('ungdata')
+  })
+
+  it('locks the samtalelogg so opening an entry cannot orphan the run', async () => {
+    window.localStorage.setItem('digiung_lab.history', JSON.stringify([fx.historyEntry({ id: 'old', question: 'Gammel analyse' })]))
+    runForever()
+    const { user } = await renderApp()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Analyser' })).toBeEnabled())
+    await user.type(screen.getByLabelText('Spørsmål til dokumentene'), 'Ny analyse')
+    await user.click(screen.getByRole('button', { name: 'Analyser' }))
+    await screen.findByText('kjører…')
+    const aside = screen.getByText('Samtalelogg').closest('aside')
+    expect(within(aside).getByText('Loggen er låst mens analysen kjører.')).toBeInTheDocument()
+    expect(within(aside).getByTitle('Slett samtale')).toBeDisabled()
+    expect(within(aside).getByRole('button', { name: 'Tøm hele loggen' })).toBeDisabled()
+    // Even a click that gets through does nothing.
+    within(aside).getByText('Gammel analyse').click()
+    await new Promise(r => setTimeout(r, 50))
+    expect(screen.getByText('kjører…')).toBeInTheDocument()
+    expect(screen.getByLabelText('Spørsmål til dokumentene')).toHaveValue('Ny analyse')
+  })
+})
