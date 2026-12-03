@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { LoadingDots } from '../../../components/LoadingDots.jsx'
 import { SectionToggle } from '../../../components/SectionToggle.jsx'
 import { C, metaLabel } from '../../../theme/theme.js'
@@ -9,6 +9,7 @@ import { SkillAnswer } from './SkillAnswer.jsx'
 // thread stays readable; a [n] in the answer opens them.
 export function SkillTurn({ data, inThread = false }) {
   const [sourcesOpen, setSourcesOpen] = useState(!inThread)
+  const sourcesId = useId()
   const sources = data.sources || []
   const isLoading = data._loading
   const anchor = (n) => `skill-${data._id}-src-${n}`
@@ -42,9 +43,13 @@ export function SkillTurn({ data, inThread = false }) {
     )}
     {!isLoading && sources.length > 0 && <>
       {inThread
-        ? <SectionToggle open={sourcesOpen} onToggle={() => setSourcesOpen(p => !p)} label={`Kilder (${sources.length})`} />
+        ? <SectionToggle open={sourcesOpen} onToggle={() => setSourcesOpen(p => !p)} label={`Kilder (${sources.length})`} controls={sourcesId} />
         : <div style={{ ...metaLabel, marginBottom: 8 }}>Kilder ({sources.length})</div>}
-      {sourcesOpen && sources.map((src, i) => <SourceItem key={i} src={src} id={anchor(src.n ?? i + 1)} />)}
+      {sourcesOpen && (
+        <div id={sourcesId}>
+          {sources.map((src, i) => <SourceItem key={i} src={src} id={anchor(src.n ?? i + 1)} />)}
+        </div>
+      )}
     </>}
   </>
 }

@@ -17,7 +17,7 @@ export function MultiSelect({ label, options = [], selected, onChange, meta, wid
   return (
     <div ref={ref} style={{ position: 'relative' }}>
       <label style={{ fontSize: 11, color: C.textMute, display: 'block', marginBottom: 4, fontWeight: 500 }}>{label}</label>
-      <button onClick={() => setOpen(p => !p)} style={{
+      <button type="button" aria-expanded={open} aria-haspopup="true" onClick={() => setOpen(p => !p)} style={{
         width: '100%', padding: '8px 10px', border: `1px solid ${C.border}`, borderRadius: 8,
         background: C.surface, textAlign: 'left', cursor: 'pointer', fontSize: 13,
         color: count ? C.text : C.textFaint, display: 'flex', justifyContent: 'space-between', alignItems: 'center',
@@ -33,10 +33,14 @@ export function MultiSelect({ label, options = [], selected, onChange, meta, wid
           boxShadow: '0 8px 24px rgba(15,23,42,0.10)', maxHeight: 320, overflowY: 'auto', marginTop: 4,
         }}>
           {count > 0 && (
-            <div onClick={() => { onChange([]); setOpen(false) }}
-              style={{ padding: '8px 12px', fontSize: 12, color: C.textMute, cursor: 'pointer', borderBottom: `1px solid ${C.border}` }}>
+            <button type="button" onClick={() => { onChange([]); setOpen(false) }}
+              style={{
+                display: 'block', width: '100%', textAlign: 'left', border: 'none', background: 'transparent',
+                fontFamily: 'inherit', padding: '8px 12px', fontSize: 12, color: C.textMute, cursor: 'pointer',
+                borderBottom: `1px solid ${C.border}`,
+              }}>
               Fjern alle valg
-            </div>
+            </button>
           )}
           {options.map(opt => {
             const sub = meta ? meta(opt) : null

@@ -367,7 +367,7 @@ export function App() {
 
           {/* Instructions drawer — sits below, as its own thing */}
           {promptsOpen && (
-            <div style={{ marginTop: 14, padding: '14px 16px', background: C.bg, border: `1px solid ${C.border}`, borderRadius: 10 }}>
+            <div id="run-prompts" style={{ marginTop: 14, padding: '14px 16px', background: C.bg, border: `1px solid ${C.border}`, borderRadius: 10 }}>
               <PromptsViewer queryType={queryType} defs={queryTypeDefs} />
             </div>
           )}

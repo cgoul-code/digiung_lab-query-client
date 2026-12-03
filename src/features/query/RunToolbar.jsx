@@ -7,9 +7,9 @@ export function RunToolbar({ loading, filtersOpen, setFiltersOpen, activeCount, 
   return (
     <div style={{ display: 'flex', gap: 18, marginTop: 14, flexWrap: 'wrap' }}>
       <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', ...lockedWhile(loading) }} inert={loading || undefined} aria-disabled={loading || undefined}>
-        <SectionToggle open={filtersOpen} onToggle={() => setFiltersOpen(p => !p)} label="Filtre" badge={activeCount} />
-        <SectionToggle open={advancedOpen} onToggle={() => setAdvancedOpen(p => !p)} label="Analysedybde" />
-        <SectionToggle open={promptsOpen} onToggle={() => setPromptsOpen(p => !p)} label="Se instruksjonene" />
+        <SectionToggle open={filtersOpen} onToggle={() => setFiltersOpen(p => !p)} label="Filtre" badge={activeCount} controls="run-filters" />
+        <SectionToggle open={advancedOpen} onToggle={() => setAdvancedOpen(p => !p)} label="Analysedybde" controls="run-depth" />
+        <SectionToggle open={promptsOpen} onToggle={() => setPromptsOpen(p => !p)} label="Se instruksjonene" controls="run-prompts" />
       </div>
       {/* Outside the locked area: run progress and errors must stay
           readable for screen readers while a run is active. */}

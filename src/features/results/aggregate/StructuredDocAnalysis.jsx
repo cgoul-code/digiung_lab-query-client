@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { useDocHref } from '../../../app/contexts.js'
 import { Locator } from '../../../components/Locator.jsx'
 import { SectionToggle } from '../../../components/SectionToggle.jsx'
@@ -12,6 +12,7 @@ import { tintFor } from './tint.js'
 // One document's full answer, in the shape its template asked for.
 export function StructuredDocAnalysis({ entry, spec }) {
   const [showChunks, setShowChunks] = useState(false)
+  const chunksId = useId()
   const docHref = useDocHref()
   const s = entry.structured || {}
   const parts = [entry.tittel || entry.filename]
@@ -47,13 +48,13 @@ export function StructuredDocAnalysis({ entry, spec }) {
       {rows.length === 0 && <LabeledList label="Funn" values={entry.findings} />}
       {chunks.length > 0 && (
         <div style={{ marginTop: 8 }}>
-          <SectionToggle open={showChunks} onToggle={() => setShowChunks(p => !p)} label={`Kildehenvisninger (${chunks.length})`} />
-          {showChunks && chunks.map((c, i) => (
+          <SectionToggle open={showChunks} onToggle={() => setShowChunks(p => !p)} label={`Kildehenvisninger (${chunks.length})`} controls={chunksId} />
+          {showChunks && <div id={chunksId}>{chunks.map((c, i) => (
             <div key={i} style={{ fontSize: 12, color: C.textMute, marginTop: 6, paddingLeft: 12, borderLeft: `2px solid ${C.border}`, lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>
               {pageLocator(entry.filename, c.page) && <><Locator>{pageLocator(entry.filename, c.page)}</Locator>{' '}</>}{c.excerpt}
               {safeHref(c.deep_link) && <> <a href={safeHref(c.deep_link)} target="_blank" rel="noopener noreferrer" style={{ color: C.accent, whiteSpace: 'nowrap' }}>til sitatet</a></>}
             </div>
-          ))}
+          ))}</div>}
         </div>
       )}
     </div>

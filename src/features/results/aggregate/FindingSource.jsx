@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { useDocHref } from '../../../app/contexts.js'
 import { Locator } from '../../../components/Locator.jsx'
 import { SectionToggle } from '../../../components/SectionToggle.jsx'
@@ -13,6 +13,7 @@ import { LeadNotes } from './LeadNotes.jsx'
 // the passages it was pulled from.
 export function FindingSource({ source, entry, spec }) {
   const [open, setOpen] = useState(false)
+  const quotesId = useId()
   const docHref = useDocHref()
   const isObj = source && typeof source === 'object'
   const tittel = isObj ? (source.tittel || '') : String(source)
@@ -54,13 +55,13 @@ export function FindingSource({ source, entry, spec }) {
       <LabeledList label="Trukket ut fra dokumentet" values={extracted} />
       {chunks.length > 0 && (
         <div style={{ marginTop: 6 }}>
-          <SectionToggle open={open} onToggle={() => setOpen(p => !p)} label={`Sitater (${chunks.length})`} />
-          {open && chunks.map((c, i) => (
+          <SectionToggle open={open} onToggle={() => setOpen(p => !p)} label={`Sitater (${chunks.length})`} controls={quotesId} />
+          {open && <div id={quotesId}>{chunks.map((c, i) => (
             <div key={i} style={{ fontSize: 12, color: C.textMute, marginTop: 6, paddingLeft: 12, borderLeft: `2px solid ${C.border}`, lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>
               {pageLocator(entry.filename, c.page) && <><Locator>{pageLocator(entry.filename, c.page)}</Locator>{' '}</>}«{c.excerpt}»
               {safeHref(c.deep_link) && <> <a href={safeHref(c.deep_link)} target="_blank" rel="noopener noreferrer" style={{ color: C.accent, whiteSpace: 'nowrap' }}>til sitatet</a></>}
             </div>
-          ))}
+          ))}</div>}
         </div>
       )}
     </div>

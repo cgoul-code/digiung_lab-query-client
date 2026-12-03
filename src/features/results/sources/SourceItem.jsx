@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { useDocHref } from '../../../app/contexts.js'
 import { ExternalIcon } from '../../../components/icons.jsx'
 import { Locator } from '../../../components/Locator.jsx'
@@ -9,6 +9,7 @@ import { C } from '../../../theme/theme.js'
 
 export function SourceItem({ src, id }) {
   const [open, setOpen] = useState(false)
+  const excerptId = useId()
   const docHref = useDocHref()
   // Web sources get a passage deep link; fall back to the source, then to the
   // stored document itself.
@@ -35,10 +36,13 @@ export function SourceItem({ src, id }) {
         <div style={{ fontSize: 11, color: C.textFaint, marginBottom: 4, wordBreak: 'break-all' }}>{src.filename}</div>
       )}
       {src.excerpt && <>
-        <span onClick={() => setOpen(p => !p)} style={{ fontSize: 12, color: C.accent, cursor: 'pointer', fontWeight: 500 }}>
+        <button type="button" aria-expanded={open} aria-controls={excerptId} onClick={() => setOpen(p => !p)} style={{
+          fontSize: 12, color: C.accent, cursor: 'pointer', fontWeight: 500,
+          border: 'none', background: 'transparent', padding: 0, fontFamily: 'inherit', borderRadius: 4,
+        }}>
           {open ? 'Skjul utdrag' : 'Vis utdrag'}
-        </span>
-        {open && <div style={{ fontSize: 13, color: C.text, lineHeight: 1.65, marginTop: 6, padding: '10px 14px', background: C.bg, borderRadius: 8, whiteSpace: 'pre-wrap', border: `1px solid ${C.border}` }}>{src.excerpt}</div>}
+        </button>
+        {open && <div id={excerptId} style={{ fontSize: 13, color: C.text, lineHeight: 1.65, marginTop: 6, padding: '10px 14px', background: C.bg, borderRadius: 8, whiteSpace: 'pre-wrap', border: `1px solid ${C.border}` }}>{src.excerpt}</div>}
       </>}
     </div>
   )

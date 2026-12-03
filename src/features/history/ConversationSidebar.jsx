@@ -66,9 +66,14 @@ export function ConversationSidebar({ open, onToggle, history, activeId, onSelec
         ) : history.map(entry => {
           const active = entry.id === activeId
           return (
-            <div key={entry.id} onClick={() => { if (!locked) onSelect(entry) }} title={conversationTitle(entry)}
+            // The row is a button of its own; the delete button sits beside
+            // it in the same box, since buttons can't nest.
+            <div key={entry.id} style={{ position: 'relative', marginBottom: 4 }}>
+            <button type="button" onClick={() => { if (!locked) onSelect(entry) }} title={conversationTitle(entry)}
+              aria-current={active || undefined}
               style={{
-                position: 'relative', padding: '8px 26px 8px 10px', marginBottom: 4,
+                display: 'block', width: '100%', textAlign: 'left', fontFamily: 'inherit',
+                padding: '8px 26px 8px 10px',
                 borderRadius: 8, cursor: 'pointer',
                 background: active ? C.accentBg : 'transparent',
                 border: `1px solid ${active ? C.accent : 'transparent'}`,
@@ -91,10 +96,11 @@ export function ConversationSidebar({ open, onToggle, history, activeId, onSelec
                 )}
                 <span>{relTime(entry.ts)}</span>
               </div>
+            </button>
               <button disabled={locked} onClick={e => {
                 e.stopPropagation()
                 if (window.confirm(`Slette «${conversationTitle(entry)}» fra samtaleloggen? Dette kan ikke angres.`)) onDelete(entry.id)
-              }} title="Slett samtale"
+              }} title="Slett samtale" aria-label={`Slett «${conversationTitle(entry)}»`}
                 style={{
                   position: 'absolute', top: 6, right: 6, width: 18, height: 18, padding: 0,
                   border: 'none', background: 'transparent', color: C.textFaint,

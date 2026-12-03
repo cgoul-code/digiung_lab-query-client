@@ -12,6 +12,7 @@ export function RunSettingsDrawers({ loading, optionsErr, filtersOpen, draft, ha
     {/* Filters drawer */}
     {optionsErr && <div style={{ fontSize: 12, color: C.danger, marginTop: 6 }}>{optionsErr}</div>}
     {filtersOpen && (
+      <div id="run-filters">
       <FilterPanel
         draft={draft}
         onChangeDraft={handleDraftChange}
@@ -20,12 +21,13 @@ export function RunSettingsDrawers({ loading, optionsErr, filtersOpen, draft, ha
         options={cascadingOptions}
         entries={entries}
       />
+      </div>
     )}
     <ActiveFilterTags filters={activeFilters} onRemoveValue={removeValue} />
 
     {/* Analysedybde drawer */}
     {advancedOpen && (
-      <div style={{ marginTop: 14, padding: '14px 16px', background: C.bg, border: `1px solid ${C.border}`, borderRadius: 10 }}>
+      <div id="run-depth" style={{ marginTop: 14, padding: '14px 16px', background: C.bg, border: `1px solid ${C.border}`, borderRadius: 10 }}>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 18 }}>
           {queryType === 'personas' && (
             <ParamSlider label="Antall personas" min={1} max={8} step={1} value={nPersonas} onChange={setNPersonas} format={v => v} />

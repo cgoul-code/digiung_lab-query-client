@@ -41,7 +41,7 @@ export function ChevronRightIcon(p) {
 // The disclosure caret is the same chevron, turned down when the section opens.
 export function Chevron({ open }) {
   return (
-    <span style={{
+    <span aria-hidden="true" style={{
       color: C.textFaint, display: 'inline-flex',
       transform: open ? 'rotate(90deg)' : 'none', transition: 'transform .18s ease-out',
     }}><ChevronRightIcon size={14} /></span>
