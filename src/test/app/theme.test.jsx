@@ -38,12 +38,23 @@ describe('theme', () => {
     expect(document.body.style.background).toBe('rgb(11, 13, 20)')
   })
 
-  // Audit H5: the header background is hardcoded light, so in "Mørk" the
-  // near-white title sits on a near-white header.
-  it.fails('desired (H5): the header is dark in the dark theme', async () => {
+  // Audit H5: the header background was hardcoded light, so in "Mørk" the
+  // near-white title sat on a near-white header.
+  it('the header is dark in the dark theme (H5)', async () => {
     window.localStorage.setItem('digiung_lab.theme', 'dark')
     render(<App />)
     await screen.findByDisplayValue('Ungdata-rapporter')
-    expect(document.querySelector('header').style.background).not.toBe('rgba(248, 250, 252, 0.85)')
+    expect(document.querySelector('header').style.background).toBe('rgba(11, 13, 20, 0.85)')
+  })
+
+  // Audit H5: the shared button/input styles were built once with the light
+  // palette and stayed white in "Mørk".
+  it('shared button and input styles follow the theme (H5)', async () => {
+    window.localStorage.setItem('digiung_lab.theme', 'dark')
+    const { user } = await renderApp()
+    await user.click(screen.getByRole('button', { name: 'Innstillinger' }))
+    await user.click(screen.getByRole('button', { name: /^Administrer dokumentbank/ }))
+    const ghost = await screen.findByRole('button', { name: '+ Ny dokumentbank' })
+    expect(ghost.style.background).toBe('rgb(17, 20, 28)')   // INK_DARK.surface
   })
 })

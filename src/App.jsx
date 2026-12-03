@@ -241,6 +241,7 @@ const INK_LIGHT = {
   warn: '#B45309', warnBg: '#FEF6E7',
   danger: '#DC2626', dangerBg: '#FEF2F2',
   onAccent: '#FFFFFF',
+  headerBg: 'rgba(248,250,252,0.85)',
 }
 const INK_DARK = {
   bg: '#0B0D14', surface: '#11141C', raised: '#1A1E28',
@@ -250,6 +251,7 @@ const INK_DARK = {
   warn: '#FBBF24', warnBg: '#2A1F08',
   danger: '#E5484D', dangerBg: '#2A1012',
   onAccent: '#0B0D14',
+  headerBg: 'rgba(11,13,20,0.85)',
 }
 // Every accent clears 4.5:1 against the text that sits on it.
 const THEMES = {
@@ -1019,10 +1021,20 @@ function skillResultToMarkdown(data, { bankName, docHref, level = 1, meta = true
   return lines.join('\n')
 }
 
-const smallBtn = {
-  border: `1px solid ${C.border}`, background: C.bg, color: C.textMute,
-  borderRadius: 6, height: 24, padding: '0 8px', fontSize: 12, fontWeight: 500,
-  cursor: 'pointer', fontFamily: 'inherit', whiteSpace: 'nowrap',
+// Shared styles that depend on the palette are getters: each read builds a
+// fresh object from the current C. React freezes style objects in dev, so a
+// module-level object can't be re-coloured in place, and one built once at
+// load kept the light palette in "Mørk" (audit H5).
+const ui = {
+  get smallBtn() {
+    return {
+      border: `1px solid ${C.border}`, background: C.bg, color: C.textMute,
+      borderRadius: 6, height: 24, padding: '0 8px', fontSize: 12, fontWeight: 500,
+      cursor: 'pointer', fontFamily: 'inherit', whiteSpace: 'nowrap',
+    }
+  },
+  get wzLabel() { return { ...metaLabel, marginBottom: 4 } },
+  get wzHint() { return { fontSize: 11, color: C.textFaint, marginTop: 3, lineHeight: 1.55 } },
 }
 
 // Copy / download a piece of Markdown — the same text either way.
@@ -1036,10 +1048,10 @@ function MdExportButtons({ makeText, filename, what = 'svaret' }) {
     } catch { download() }
   }
   return <>
-    <button onClick={copy} style={smallBtn} title={`Kopier ${what} som Markdown — lim inn i Teams`}>
+    <button onClick={copy} style={ui.smallBtn} title={`Kopier ${what} som Markdown — lim inn i Teams`}>
       {copied ? 'Kopiert ✓' : 'Kopier'}
     </button>
-    <button onClick={download} style={{ ...smallBtn, display: 'inline-flex', alignItems: 'center', gap: 5 }}
+    <button onClick={download} style={{ ...ui.smallBtn, display: 'inline-flex', alignItems: 'center', gap: 5 }}
       title={`Last ned ${what} som Markdown-fil`}><DownloadIcon size={14} />.md</button>
   </>
 }
@@ -1280,7 +1292,7 @@ function HtmlArtifact({ html, sources }) {
   }
   const tabBtn = (key, label) => (
     <button onClick={() => setTab(key)} aria-pressed={tab === key} style={{
-      ...smallBtn, background: tab === key ? C.accentBg : C.bg, color: tab === key ? C.accent : C.textMute,
+      ...ui.smallBtn, background: tab === key ? C.accentBg : C.bg, color: tab === key ? C.accent : C.textMute,
       borderColor: tab === key ? C.accent : C.border, fontWeight: tab === key ? 600 : 500,
     }}>{label}</button>
   )
@@ -1291,8 +1303,8 @@ function HtmlArtifact({ html, sources }) {
         <span style={{ fontSize: 13, fontWeight: 600, color: C.text, marginRight: 'auto', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{title}</span>
         {tabBtn('view', 'Forhåndsvisning')}
         {tabBtn('code', 'Kode')}
-        <button onClick={copy} style={smallBtn} title="Kopier HTML-koden">{copied ? 'Kopiert ✓' : 'Kopier kode'}</button>
-        <button onClick={download} style={{ ...smallBtn, display: 'inline-flex', alignItems: 'center', gap: 5 }}
+        <button onClick={copy} style={ui.smallBtn} title="Kopier HTML-koden">{copied ? 'Kopiert ✓' : 'Kopier kode'}</button>
+        <button onClick={download} style={{ ...ui.smallBtn, display: 'inline-flex', alignItems: 'center', gap: 5 }}
           title="Last ned siden som HTML-fil — åpnes i nettleseren"><DownloadIcon size={14} />.html</button>
       </div>
       {tab === 'view' ? (
@@ -1414,7 +1426,7 @@ function SkillSessionCard({ data, onDismiss, onNewSession, active }) {
               makeText={() => skillSessionToMarkdown(data, { bankName, docHref })}
               filename={() => `${data.skill || 'skill'}-samtale-${mdSlug(turns[0]?.question)}.md`} />}
             {onNewSession && <button onClick={onNewSession} title="Avslutt denne samtalen og start en ny — denne ligger fortsatt i samtaleloggen"
-              style={{ ...smallBtn, display: 'inline-flex', alignItems: 'center', gap: 5 }}><PlusIcon size={14} />Ny samtale</button>}
+              style={{ ...ui.smallBtn, display: 'inline-flex', alignItems: 'center', gap: 5 }}><PlusIcon size={14} />Ny samtale</button>}
             <DismissResult onDismiss={onDismiss} />
           </div>
         )}
@@ -1450,7 +1462,7 @@ function AggregateItem({ item, queryType }) {
         <div style={{ marginBottom: 8 }}>
           <div style={{ ...metaLabel, marginBottom: 6 }}>Behov</div>
           {item.needs.map((n, i) => (
-            <div key={i} style={{ fontSize: 13, color: C.textMute, paddingLeft: 12, borderLeft: '2px solid #A7F3D0', marginBottom: 4 }}>{n}</div>
+            <div key={i} style={{ fontSize: 13, color: C.textMute, paddingLeft: 12, borderLeft: `2px solid ${C.success}`, marginBottom: 4 }}>{n}</div>
           ))}
         </div>
       )}
@@ -3058,7 +3070,7 @@ function ReindexPanel({ server, indexName, onDone, onBusyChange, onRepaired, toI
             const processed    = newCount + failedCount + skippedCount
             const totalDocs    = startEvt?.total ?? doneEvt.total ?? processed
             return (
-              <div style={{ padding: '12px 16px', background: C.successBg, border: `1px solid #A7F3D0`, borderRadius: 10, marginBottom: 12, fontSize: 13, color: C.success, fontWeight: 500 }}>
+              <div style={{ padding: '12px 16px', background: C.successBg, border: `1px solid ${C.success}`, borderRadius: 10, marginBottom: 12, fontSize: 13, color: C.success, fontWeight: 500 }}>
                 ✓ Ferdig — {newCount} nye, {failedCount} feilet, {processed}/{totalDocs} totalt prosessert
               </div>
             )
@@ -3066,7 +3078,7 @@ function ReindexPanel({ server, indexName, onDone, onBusyChange, onRepaired, toI
           {job.status === 'error' && (() => {
             const errEvt = events.find(e => e.event === 'error')
             return (
-              <div style={{ padding: '12px 16px', background: C.dangerBg, border: `1px solid #FECACA`, borderRadius: 10, marginBottom: 12, fontSize: 13, color: C.danger, fontWeight: 500 }}>
+              <div style={{ padding: '12px 16px', background: C.dangerBg, border: `1px solid ${C.danger}`, borderRadius: 10, marginBottom: 12, fontSize: 13, color: C.danger, fontWeight: 500 }}>
                 <div style={{ marginBottom: errEvt?.message ? 6 : 0 }}>Feil under reindeksering</div>
                 {errEvt?.message && (
                   <pre style={{ margin: 0, fontFamily: 'inherit', fontWeight: 400, fontSize: 12, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
@@ -3515,7 +3527,7 @@ function StepSection({ step, title, description, action, children, locked, muted
           flexShrink: 0, width: 26, height: 26, borderRadius: 999,
           boxSizing: 'border-box',
           // Muted marks a section that stands apart from the numbered sequence.
-          background: muted ? C.bg : C.accent, color: muted ? C.textMute : '#fff',
+          background: muted ? C.bg : C.accent, color: muted ? C.textMute : C.onAccent,
           border: muted ? `1px solid ${C.border}` : 'none',
           display: 'flex', alignItems: 'center', justifyContent: 'center',
           fontSize: 13, fontWeight: 700, marginTop: 1,
@@ -4853,32 +4865,39 @@ function AdminView({ server, indexName, indexes, onSelectIndex, onBackToSearch, 
 }
 
 // shared button + input styles for the admin view
+// Getters for the same reason as `ui` above: fresh, current-palette objects.
 const btn = {
-  primary: {
-    padding: '8px 16px', borderRadius: 8, border: 'none',
-    background: C.accent, color: C.onAccent, cursor: 'pointer',
-    fontSize: 13, fontWeight: 600, fontFamily: 'inherit',
+  get primary() {
+    return {
+      padding: '8px 16px', borderRadius: 8, border: 'none',
+      background: C.accent, color: C.onAccent, cursor: 'pointer',
+      fontSize: 13, fontWeight: 600, fontFamily: 'inherit',
+    }
   },
-  ghost: {
-    padding: '8px 14px', borderRadius: 8,
-    border: `1px solid ${C.border}`, background: C.surface, color: C.textMute,
-    cursor: 'pointer', fontSize: 13, fontFamily: 'inherit', fontWeight: 500,
+  get ghost() {
+    return {
+      padding: '8px 14px', borderRadius: 8,
+      border: `1px solid ${C.border}`, background: C.surface, color: C.textMute,
+      cursor: 'pointer', fontSize: 13, fontFamily: 'inherit', fontWeight: 500,
+    }
   },
-  danger: {
-    padding: '8px 14px', borderRadius: 8,
-    border: `1px solid ${C.border}`, background: C.surface, color: C.danger,
-    cursor: 'pointer', fontSize: 13, fontFamily: 'inherit', fontWeight: 500,
+  get danger() {
+    return {
+      padding: '8px 14px', borderRadius: 8,
+      border: `1px solid ${C.border}`, background: C.surface, color: C.danger,
+      cursor: 'pointer', fontSize: 13, fontFamily: 'inherit', fontWeight: 500,
+    }
   },
 }
 const inp = {
-  text: {
-    width: '100%', padding: '8px 10px', border: `1px solid ${C.border}`, borderRadius: 8,
-    fontSize: 13, fontFamily: 'inherit', boxSizing: 'border-box', background: C.surface, color: C.text,
+  get text() {
+    return {
+      width: '100%', padding: '8px 10px', border: `1px solid ${C.border}`, borderRadius: 8,
+      fontSize: 13, fontFamily: 'inherit', boxSizing: 'border-box', background: C.surface, color: C.text,
+    }
   },
-  textarea: {
-    width: '100%', padding: '8px 10px', border: `1px solid ${C.border}`, borderRadius: 8,
-    fontSize: 13, fontFamily: 'inherit', boxSizing: 'border-box', background: C.surface, color: C.text,
-    resize: 'vertical', minHeight: 60,
+  get textarea() {
+    return { ...inp.text, resize: 'vertical', minHeight: 60 }
   },
 }
 
@@ -5197,8 +5216,6 @@ function uniqueKey(label, taken) {
   return key
 }
 
-const wzLabel = { ...metaLabel, marginBottom: 4 }
-const wzHint = { fontSize: 11, color: C.textFaint, marginTop: 3, lineHeight: 1.55 }
 
 function WizardArea({ value, onChange, placeholder, minHeight = 70 }) {
   return (
@@ -5627,17 +5644,17 @@ function TemplateWizard({ base, initial, onCancel, onDone }) {
           <WizardSection title="Navn og nøkkel">
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px 14px' }}>
               <div>
-                <div style={wzLabel}>Navn</div>
+                <div style={ui.wzLabel}>Navn</div>
                 <input value={meta.label} onChange={e => setMeta(m => ({ ...m, label: e.target.value }))}
                   placeholder="f.eks. Strategisk risiko" style={inp.text} />
               </div>
               <div>
-                <div style={wzLabel}>Nøkkel</div>
+                <div style={ui.wzLabel}>Nøkkel</div>
                 <input value={meta.key} disabled={!!editingKey}
                   onChange={e => setMeta(m => ({ ...m, key: e.target.value }))}
                   placeholder="strategisk_risiko" spellCheck={false}
                   style={{ ...inp.text, fontFamily: 'monospace', ...(editingKey ? { opacity: 0.6 } : {}) }} />
-                <div style={wzHint}>
+                <div style={ui.wzHint}>
                   {editingKey
                     ? 'Nøkkelen er malens identitet og kan ikke endres.'
                     : 'Små bokstaver, tall og understrek. Kan ikke endres senere.'}
@@ -5712,7 +5729,7 @@ function TemplateWizard({ base, initial, onCancel, onDone }) {
             hint="Innledningen til regelen som lar modellen si fra at et dokument ikke hører hjemme i analysen.">
             <input value={w.irrelevant_regel} onChange={e => set({ irrelevant_regel: e.target.value })}
               placeholder="Hvis dokumentet ikke er relevant for strategisk risiko" style={inp.text} />
-            <div style={wzHint}>Settes sammen til: «… , svar: {'{"relevant": false}'}».</div>
+            <div style={ui.wzHint}>Settes sammen til: «… , svar: {'{"relevant": false}'}».</div>
           </WizardSection>
         </>
       )}
@@ -5823,19 +5840,19 @@ function TemplateWizard({ base, initial, onCancel, onDone }) {
           <WizardSection title="Hva et funn heter">
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
               <div>
-                <div style={wzLabel}>I opptellingen</div>
+                <div style={ui.wzLabel}>I opptellingen</div>
                 <input value={w.items_label} onChange={e => set({ items_label: e.target.value })}
                   placeholder="risikoområder" style={inp.text} />
-                <div style={wzHint}>Flertall, liten forbokstav: «12 risikoområder».</div>
+                <div style={ui.wzHint}>Flertall, liten forbokstav: «12 risikoområder».</div>
               </div>
               <div>
-                <div style={wzLabel}>Navnet på ett funn</div>
+                <div style={ui.wzLabel}>Navnet på ett funn</div>
                 <input value={w.item_label} onChange={e => set({ item_label: e.target.value })}
                   placeholder="Kort navn på risikoområde/tema" style={inp.text} />
-                <div style={wzHint}>Beskriver for modellen hva overskriften skal være.</div>
+                <div style={ui.wzHint}>Beskriver for modellen hva overskriften skal være.</div>
               </div>
               <div>
-                <div style={wzLabel}>Beskrivelsen av ett funn</div>
+                <div style={ui.wzLabel}>Beskrivelsen av ett funn</div>
                 <input value={w.item_beskrivelse} onChange={e => set({ item_beskrivelse: e.target.value })}
                   placeholder="1-3 setninger" style={inp.text} />
               </div>
@@ -5856,7 +5873,7 @@ function TemplateWizard({ base, initial, onCancel, onDone }) {
             ['Instruksjon for oppsummeringen', preview.aggregate_system],
           ].map(([label, text]) => (
             <div key={label} style={{ marginBottom: 12 }}>
-              <div style={wzLabel}>{label}</div>
+              <div style={ui.wzLabel}>{label}</div>
               <AutoTextarea value={text || ''} readOnly spellCheck={false} style={{
                 width: '100%', boxSizing: 'border-box', resize: 'none', overflow: 'hidden',
                 padding: '8px 12px', borderRadius: 8, fontSize: 12,
@@ -5866,7 +5883,7 @@ function TemplateWizard({ base, initial, onCancel, onDone }) {
             </div>
           ))}
           {preview && (
-            <div style={wzHint}>
+            <div style={ui.wzHint}>
               Doble klammer i oppsummeringen er riktig — teksten kjøres gjennom en
               mal før den sendes, og modellen ser enkle klammer.
             </div>
@@ -7722,7 +7739,7 @@ export default function App() {
       {/* Top bar */}
       <header style={{
         position: 'sticky', top: 0, zIndex: 50,
-        background: 'rgba(248,250,252,0.85)', backdropFilter: 'blur(8px)',
+        background: C.headerBg, backdropFilter: 'blur(8px)',
         borderBottom: `1px solid ${C.border}`,
       }}>
         <div style={{ maxWidth: 1440, margin: '0 auto', padding: '12px 32px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16 }}>
@@ -8106,7 +8123,7 @@ export default function App() {
             {loading && (
               <button onClick={cancelRun} style={{
                 padding: '12px 18px', borderRadius: 10,
-                border: `1px solid ${C.danger}`, background: '#fff', color: C.danger,
+                border: `1px solid ${C.danger}`, background: C.surface, color: C.danger,
                 cursor: 'pointer', fontSize: 14, fontWeight: 600, whiteSpace: 'nowrap',
                 fontFamily: 'inherit',
               }}>
@@ -8127,7 +8144,7 @@ export default function App() {
                 color: statusErr ? C.danger : C.textMute,
                 background: statusErr ? C.dangerBg : C.bg,
                 padding: '4px 10px', borderRadius: 6,
-                border: `1px solid ${statusErr ? '#FECACA' : C.border}`,
+                border: `1px solid ${statusErr ? C.danger : C.border}`,
                 maxWidth: 480, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
               }}>
                 {status}
