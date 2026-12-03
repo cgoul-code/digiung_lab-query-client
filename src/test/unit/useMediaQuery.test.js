@@ -37,3 +37,19 @@ describe('useMediaQuery', () => {
     expect(mm.listeners.size).toBe(0)
   })
 })
+
+describe('useSidebarOpen', () => {
+  it('starts closed on small screens and leaves the desktop choice alone', async () => {
+    const { useSidebarOpen } = await import('../../hooks/useSidebarOpen.js')
+    const { SIDEBAR_STORAGE_KEY } = await import('../../lib/storage.js')
+    window.localStorage.setItem(SIDEBAR_STORAGE_KEY, '1')
+    const { result, rerender } = renderHook(({ compact }) => useSidebarOpen(compact), { initialProps: { compact: true } })
+    expect(result.current[0]).toBe(false)
+    act(() => result.current[1](true))
+    expect(result.current[0]).toBe(true)
+    act(() => result.current[1](false))
+    expect(window.localStorage.getItem(SIDEBAR_STORAGE_KEY)).toBe('1')
+    rerender({ compact: false })
+    expect(result.current[0]).toBe(true)
+  })
+})

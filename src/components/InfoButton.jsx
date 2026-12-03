@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useNarrow } from '../hooks/useMediaQuery.js'
 import { C, metaLabel } from '../theme/theme.js'
 
 // Small "i" button that opens a popover with a longer explanation. Rendered as
@@ -7,6 +8,14 @@ import { C, metaLabel } from '../theme/theme.js'
 export function InfoButton({ title, paragraphs = [], steps, footnote, align = 'left' }) {
   const [open, setOpen] = useState(false)
   const ref = useRef(null)
+  const narrow = useNarrow()
+  // On a phone the popover spans the screen below the button, whatever side of
+  // it the button sits on, rather than hang off the edge.
+  const [top, setTop] = useState(0)
+  const toggle = (e) => {
+    setTop(e.currentTarget.getBoundingClientRect().bottom + 8)
+    setOpen(p => !p)
+  }
 
   useEffect(() => {
     if (!open) return
@@ -25,12 +34,12 @@ export function InfoButton({ title, paragraphs = [], steps, footnote, align = 'l
   return (
     <span ref={ref} style={{ position: 'relative', display: 'inline-flex' }}>
       <button
-        onClick={() => setOpen(p => !p)}
+        onClick={toggle}
         title={`Om ${title}`}
         aria-label={`Om ${title}`}
         aria-expanded={open}
         style={{
-          width: 18, height: 18, padding: 0, borderRadius: 99, cursor: 'pointer',
+          width: narrow ? 28 : 18, height: narrow ? 28 : 18, padding: 0, borderRadius: 99, cursor: 'pointer',
           border: `1px solid ${open ? C.accent : C.border}`,
           background: open ? C.accentBg : 'transparent',
           color: open ? C.accent : C.textFaint,
@@ -39,11 +48,17 @@ export function InfoButton({ title, paragraphs = [], steps, footnote, align = 'l
         }}
       >i</button>
       {open && (
-        <div style={{
-          position: 'absolute', top: 'calc(100% + 8px)', zIndex: 200,
-          ...(align === 'right' ? { right: 0 } : { left: 0 }),
-          width: steps ? 'min(520px, 88vw)' : 'min(440px, 86vw)',
-          maxHeight: '70vh', overflowY: 'auto',
+        <div role="group" aria-label={title} style={{
+          zIndex: 200,
+          ...(narrow
+            ? { position: 'fixed', top, left: 16, right: 16, maxHeight: `calc(100dvh - ${top + 16}px)` }
+            : {
+                position: 'absolute', top: 'calc(100% + 8px)',
+                ...(align === 'right' ? { right: 0 } : { left: 0 }),
+                width: steps ? 'min(520px, 88vw)' : 'min(440px, 86vw)',
+                maxHeight: '70vh',
+              }),
+          overflowY: 'auto',
           background: C.surface, border: `1px solid ${C.border}`, borderRadius: 10,
           boxShadow: '0 8px 24px rgba(15,23,42,0.10)', padding: '14px 16px',
           textAlign: 'left', cursor: 'default',
@@ -52,7 +67,8 @@ export function InfoButton({ title, paragraphs = [], steps, footnote, align = 'l
             <span style={{ ...metaLabel }}>{title}</span>
             <button onClick={() => setOpen(false)} aria-label="Lukk" style={{
               border: 'none', background: 'transparent', cursor: 'pointer',
-              color: C.textFaint, fontSize: 16, lineHeight: 1, padding: 0, fontFamily: 'inherit',
+              color: C.textFaint, fontSize: narrow ? 22 : 16, lineHeight: 1, padding: 0, fontFamily: 'inherit',
+              ...(narrow ? { width: 36, height: 36, marginRight: -8 } : null),
             }}>×</button>
           </div>
           {paragraphs.map((p, i) => (

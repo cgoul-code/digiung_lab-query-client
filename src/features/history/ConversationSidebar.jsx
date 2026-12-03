@@ -2,6 +2,8 @@ import { useBankName } from '../../app/contexts.js'
 import { ChevronLeftIcon, ChevronRightIcon, ThreadIcon, UserIcon } from '../../components/icons.jsx'
 import { relTime } from '../../lib/format.js'
 import { conversationKind, conversationTitle } from '../../lib/history.js'
+import { SideDrawer } from '../../components/SideDrawer.jsx'
+import { useCompact, useNarrow } from '../../hooks/useMediaQuery.js'
 import { lockedWhile } from '../../theme/styles.js'
 import { C } from '../../theme/theme.js'
 
@@ -9,8 +11,14 @@ const SIDEBAR_TOP = 61  // height of the sticky top bar
 
 // `locked` while a run is active: opening an entry then would replace the
 // run's placeholder card and orphan its result (audit H8).
+//
+// On wide screens a column beside the page that folds to a rail. On phones and
+// tablets (`compact`) an overlay drawer, opened from the top bar, that closes
+// again once a samtale is picked.
 export function ConversationSidebar({ open, onToggle, history, activeId, onSelect, onDelete, onClear, user, locked }) {
   const bankName = useBankName()
+  const compact = useCompact()
+  const narrow = useNarrow()
   const frame = {
     position: 'sticky', top: SIDEBAR_TOP, alignSelf: 'flex-start',
     height: `calc(100vh - ${SIDEBAR_TOP}px)`,
@@ -18,6 +26,7 @@ export function ConversationSidebar({ open, onToggle, history, activeId, onSelec
     display: 'flex', flexDirection: 'column', flexShrink: 0,
   }
 
+  if (compact && !open) return null
   if (!open) {
     return (
       <div style={{ ...frame, width: 40, alignItems: 'center', padding: '10px 0' }}>
@@ -33,8 +42,13 @@ export function ConversationSidebar({ open, onToggle, history, activeId, onSelec
     )
   }
 
-  return (
-    <aside style={{ ...frame, width: 280, overflow: 'hidden' }}>
+  const pick = (entry) => {
+    if (locked) return
+    onSelect(entry)
+    if (compact) onToggle()
+  }
+  const content = (
+    <>
       <div style={{
         display: 'flex', alignItems: 'center', justifyContent: 'space-between',
         padding: '10px 12px', borderBottom: `1px solid ${C.border}`,
@@ -48,10 +62,12 @@ export function ConversationSidebar({ open, onToggle, history, activeId, onSelec
                 : 'Kun denne nettleseren'}
           </div>
         </div>
-        <button onClick={onToggle} title="Skjul panel" style={{
+        <button onClick={onToggle} title={compact ? 'Lukk samtalelogg' : 'Skjul panel'}
+          aria-label={compact ? 'Lukk samtalelogg' : 'Skjul panel'} style={{
           border: `1px solid ${C.border}`, background: C.bg, color: C.textMute,
-          borderRadius: 8, width: 28, height: 28, cursor: 'pointer', fontSize: 15, lineHeight: 1,
-        }}><ChevronLeftIcon /></button>
+          borderRadius: 8, width: narrow ? 44 : 28, height: narrow ? 44 : 28, cursor: 'pointer', fontSize: 15, lineHeight: 1,
+          display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
+        }}>{compact ? <span aria-hidden="true" style={{ fontSize: 20 }}>×</span> : <ChevronLeftIcon />}</button>
       </div>
 
       {locked && history.length > 0 && (
@@ -71,11 +87,11 @@ export function ConversationSidebar({ open, onToggle, history, activeId, onSelec
             // The row is a button of its own; the delete button sits beside
             // it in the same box, since buttons can't nest.
             <div key={entry.id} style={{ position: 'relative', marginBottom: 4 }}>
-            <button type="button" onClick={() => { if (!locked) onSelect(entry) }} title={conversationTitle(entry)}
+            <button type="button" onClick={() => pick(entry)} title={conversationTitle(entry)}
               aria-current={active || undefined}
               style={{
                 display: 'block', width: '100%', textAlign: 'left', fontFamily: 'inherit',
-                padding: '8px 26px 8px 10px',
+                padding: narrow ? '10px 44px 10px 10px' : '8px 26px 8px 10px',
                 borderRadius: 8, cursor: 'pointer',
                 background: active ? C.accentBg : 'transparent',
                 border: `1px solid ${active ? C.accent : 'transparent'}`,
@@ -110,7 +126,8 @@ export function ConversationSidebar({ open, onToggle, history, activeId, onSelec
                 if (window.confirm(`Slette «${conversationTitle(entry)}» fra samtaleloggen? Dette kan ikke angres.`)) onDelete(entry.id)
               }} title="Slett samtale" aria-label={`Slett «${conversationTitle(entry)}»`}
                 style={{
-                  position: 'absolute', top: 6, right: 6, width: 18, height: 18, padding: 0,
+                  position: 'absolute', top: narrow ? 2 : 6, right: narrow ? 2 : 6,
+                  width: narrow ? 40 : 18, height: narrow ? 40 : 18, padding: 0,
                   border: 'none', background: 'transparent', color: C.textFaint,
                   cursor: 'pointer', fontSize: 15, lineHeight: 1, borderRadius: 4,
                 }}
@@ -124,12 +141,17 @@ export function ConversationSidebar({ open, onToggle, history, activeId, onSelec
       {history.length > 0 && (
         <div style={{ borderTop: `1px solid ${C.border}`, padding: '8px 12px' }}>
           <button onClick={onClear} disabled={locked} style={{
-            width: '100%', padding: '7px 10px', borderRadius: 8, ...lockedWhile(locked),
+            width: '100%', padding: '7px 10px', minHeight: narrow ? 44 : undefined, borderRadius: 8, ...lockedWhile(locked),
             border: `1px solid ${C.border}`, background: C.bg, color: C.danger,
             cursor: 'pointer', fontSize: 12, fontWeight: 600, fontFamily: 'inherit',
           }}>Tøm hele loggen</button>
         </div>
       )}
-    </aside>
+    </>
   )
+
+  if (compact) {
+    return <SideDrawer open={open} onClose={onToggle} label="Samtalelogg">{content}</SideDrawer>
+  }
+  return <aside style={{ ...frame, width: 280, overflow: 'hidden' }}>{content}</aside>
 }

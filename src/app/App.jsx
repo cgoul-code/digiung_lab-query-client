@@ -21,19 +21,23 @@ import { useHealth } from '../hooks/useHealth.js'
 import { useHistoryLog } from '../hooks/useHistoryLog.js'
 import { useQueryType } from '../hooks/useQueryType.js'
 import { useServerUrl } from '../hooks/useServerUrl.js'
+import { useCompact, useNarrow } from '../hooks/useMediaQuery.js'
 import { useSidebarOpen } from '../hooks/useSidebarOpen.js'
 import { useTheme } from '../hooks/useTheme.js'
 import { QUERY_TYPES } from '../lib/registry.js'
 import { lockedWhile } from '../theme/styles.js'
 import { C, card } from '../theme/theme.js'
 import { AdminPanels } from './AdminPanels.jsx'
+import { BankPicker } from './BankPicker.jsx'
 import { BankLabelsContext } from './contexts.js'
 import { TopBar } from './TopBar.jsx'
 
 
 export function App() {
   const [server, setServer] = useServerUrl()
-  const [sidebarOpen, setSidebarOpen] = useSidebarOpen()
+  const compact = useCompact()
+  const narrow = useNarrow()
+  const [sidebarOpen, setSidebarOpen] = useSidebarOpen(compact)
   const {
     settingsOpen, setSettingsOpen, closeSettings,
     editTemplateKey, editSkillKey, setEditSkillKey,
@@ -166,6 +170,19 @@ export function App() {
     : (QUERY_TYPES.find(q => q.key === queryType)?.description || 'Skriv et spørsmål…')
       + ''
 
+  const bankPicker = (
+    <BankPicker
+      indexes={indexes}
+      loading={loading}
+      selectedIndex={selectedIndex}
+      selectedIndexRef={selectedIndexRef}
+      setSelectedIndex={setSelectedIndex}
+      setQueryType={setQueryType}
+      bankLabels={bankLabels}
+      narrow={narrow}
+    />
+  )
+
   return (
     <BankLabelsContext.Provider value={bankLabels}>
     <div style={{
@@ -176,15 +193,11 @@ export function App() {
     }}>
       {/* Top bar */}
       <TopBar
-        indexes={indexes}
-        loading={loading}
-        selectedIndex={selectedIndex}
-        selectedIndexRef={selectedIndexRef}
-        setSelectedIndex={setSelectedIndex}
-        setQueryType={setQueryType}
-        bankLabels={bankLabels}
+        bankPicker={bankPicker}
         setSettingsOpen={setSettingsOpen}
         settingsOpen={settingsOpen}
+        onOpenHistory={() => setSidebarOpen(true)}
+        historyOpen={compact && sidebarOpen}
       />
 
       <div style={{ display: 'flex', alignItems: 'flex-start' }}>
@@ -229,7 +242,13 @@ export function App() {
           editTemplateKey={editTemplateKey}
         />
         <div style={{ flex: 1, minWidth: 0 }}>
-      <div style={{ maxWidth: 1440, margin: '0 auto', padding: '32px 32px 64px' }}>
+      <div style={{
+        maxWidth: 1440, margin: '0 auto',
+        padding: narrow
+          ? '16px max(16px, env(safe-area-inset-right)) calc(48px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left))'
+          : compact ? '24px 24px 64px' : '32px 32px 64px',
+      }}>
+        {narrow && bankPicker}
 
         {indexesErr && !offline && (
           <div role="alert" style={{
@@ -340,7 +359,7 @@ export function App() {
           <EmptyState indexName={selectedIndex} onPick={q => runQuery(q)} />
         )}
         {/* Clears the sticky top bar when a run scrolls here. */}
-        <div id={RESULTS_ID} style={{ scrollMarginTop: 72 }}>
+        <div id={RESULTS_ID} style={{ scrollMarginTop: narrow ? 76 : 72 }}>
           <ResultsList
             server={server}
             results={results}
