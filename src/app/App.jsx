@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { ConversationSidebar } from '../features/history/ConversationSidebar.jsx'
 import { EmptyState } from '../features/query/EmptyState.jsx'
 import { HealthBanner } from '../features/query/HealthBanner.jsx'
-import { PromptsViewer } from '../features/query/PromptsViewer.jsx'
+import { InstructionsDrawer } from '../features/query/InstructionsDrawer.jsx'
 import { QuestionHeader } from '../features/query/QuestionHeader.jsx'
 import { QuestionInput } from '../features/query/QuestionInput.jsx'
 import { RunModeOptions } from '../features/query/RunModeOptions.jsx'
@@ -16,10 +16,12 @@ import { useAdminPanels } from '../hooks/useAdminPanels.js'
 import { RESULTS_ID, useAnalysisRunner } from '../hooks/useAnalysisRunner.js'
 import { useBankSkills } from '../hooks/useBankSkills.js'
 import { useCatalog } from '../hooks/useCatalog.js'
+import { useDropUnofferedSkill } from '../hooks/useDropUnofferedSkill.js'
 import { useFilters } from '../hooks/useFilters.js'
 import { useHealth } from '../hooks/useHealth.js'
 import { useHistoryLog } from '../hooks/useHistoryLog.js'
 import { useQueryType } from '../hooks/useQueryType.js'
+import { useSkillTopK } from '../hooks/useSkillTopK.js'
 import { useServerUrl } from '../hooks/useServerUrl.js'
 import { useCompact, useNarrow } from '../hooks/useMediaQuery.js'
 import { useSidebarOpen } from '../hooks/useSidebarOpen.js'
@@ -66,6 +68,8 @@ export function App() {
   const [queryType, setQueryType] = useQueryType(availableQueryTypes)
   const { bankSkills, bankSkillsFor, refreshBankSkills } = useBankSkills(server, selectedIndex, selectedIndexRef)
   const [activeSkill, setActiveSkill] = useState('')
+  const skillDef = bankSkills.find(s => s.key === activeSkill) || null
+  const [skillTopK, setSkillTopK] = useSkillTopK(skillDef, selectedIndex)
   const [advancedOpen, setAdvancedOpen] = useState(false)
   const [promptsOpen, setPromptsOpen]   = useState(false)
   const [nPersonas, setNPersonas]       = useState(3)
@@ -83,7 +87,7 @@ export function App() {
     skillSessionId, setSkillSessionId, newSkillSession, dismissResult,
     cancelRun, runQuery,
   } = useAnalysisRunner({
-    server, healthRef, activeSkill, queryType, chunksPerDoc, includeAggregate, language, nPersonas,
+    server, healthRef, activeSkill, skillTopK, queryType, chunksPerDoc, includeAggregate, language, nPersonas,
     selectedIndexRef, activeFiltersRef, bankSkills, saveConversation, setActiveConvId,
     docCount: entries.length,
   })
@@ -93,24 +97,10 @@ export function App() {
   // just ends quietly when the user switches bank.
   const reopenedSessionRef = useRef(null)
 
-  // A skill switched off for this bank — or a bank without it — falls back to
-  // the analysemaler. An open samtale with it cannot be continued; say so
-  // rather than let the next question quietly start an analysis.
-  useEffect(() => {
-    if (bankSkillsFor !== selectedIndex) return
-    if (activeSkill && !bankSkills.some(s => s.key === activeSkill)) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- drops a skill the bank no longer offers, as App always has
-      setActiveSkill('')
-      if (skillSessionId != null) {
-        const reopened = skillSessionId === reopenedSessionRef.current
-        setSkillSessionId(null)
-        setStatusErr(reopened)
-        setStatus(reopened
-          ? `Skillen «${activeSkill}» er ikke slått på for denne dokumentbanken, så samtalen kan ikke fortsettes. Et nytt spørsmål starter en analyse.`
-          : `Denne dokumentbanken har ikke skillen «${activeSkill}». Neste spørsmål starter en ny analyse.`)
-      }
-    }
-  }, [bankSkills, bankSkillsFor, selectedIndex, activeSkill, skillSessionId, setSkillSessionId, setStatus, setStatusErr])
+  useDropUnofferedSkill({
+    bankSkills, bankSkillsFor, selectedIndex, activeSkill, setActiveSkill,
+    skillSessionId, setSkillSessionId, reopenedSessionRef, setStatus, setStatusErr,
+  })
 
   const openConversation = useCallback((entry) => {
     setView('search')
@@ -167,7 +157,7 @@ export function App() {
   // The samtale the next skill question continues, if any — what the input,
   // the button and «Ny samtale» are shown for.
   // A dialogbasert skill is always a samtale, whatever the checkbox says.
-  const skillIsDialog = !!bankSkills.find(s => s.key === activeSkill)?.dialog
+  const skillIsDialog = !!skillDef?.dialog
   const chatOn = skillChat || skillIsDialog
   const openSkillSession = activeSkill && chatOn
     ? results.find(r => r._type === 'skill_session' && r._id === skillSessionId
@@ -176,9 +166,8 @@ export function App() {
   const placeholder = openSkillSession
     ? (skillIsDialog ? 'Svar eller spør videre — samtalen så langt huskes…' : 'Still et oppfølgingsspørsmål — samtalen så langt huskes…')
     : activeSkill
-    ? (bankSkills.find(s => s.key === activeSkill)?.description || 'Skriv et spørsmål…') + ' (skriv spørsmålet ditt)'
+    ? (skillDef?.description || 'Skriv et spørsmål…') + ' (skriv spørsmålet ditt)'
     : (QUERY_TYPES.find(q => q.key === queryType)?.description || 'Skriv et spørsmål…')
-      + ''
 
   const bankPicker = (
     <BankPicker
@@ -354,14 +343,14 @@ export function App() {
             setNPersonas={setNPersonas}
             chunksPerDoc={chunksPerDoc}
             setChunksPerDoc={setChunksPerDoc}
+            activeSkill={activeSkill}
+            skill={skillDef}
+            skillTopK={skillTopK}
+            setSkillTopK={setSkillTopK}
           />
 
           {/* Instructions drawer — sits below, as its own thing */}
-          {promptsOpen && (
-            <div id="run-prompts" style={{ marginTop: 14, padding: '14px 16px', background: C.bg, border: `1px solid ${C.border}`, borderRadius: 10 }}>
-              <PromptsViewer queryType={queryType} defs={queryTypeDefs} />
-            </div>
-          )}
+          <InstructionsDrawer open={promptsOpen} activeSkill={activeSkill} skill={skillDef} queryType={queryType} queryTypeDefs={queryTypeDefs} />
         </div>
 
         {/* Results */}
