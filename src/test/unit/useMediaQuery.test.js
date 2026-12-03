@@ -52,4 +52,14 @@ describe('useSidebarOpen', () => {
     rerender({ compact: false })
     expect(result.current[0]).toBe(true)
   })
+
+  it('an open drawer does not come back by itself after a resize to wide and back (review D #10)', async () => {
+    const { useSidebarOpen } = await import('../../hooks/useSidebarOpen.js')
+    const { result, rerender } = renderHook(({ compact }) => useSidebarOpen(compact), { initialProps: { compact: true } })
+    act(() => result.current[1](true))
+    expect(result.current[0]).toBe(true)
+    rerender({ compact: false })
+    rerender({ compact: true })
+    expect(result.current[0]).toBe(false)
+  })
 })
