@@ -6,7 +6,6 @@ import {
   ADMIN_FIELDS, FILTER_FIELDS, LANGUAGES, LIST_FILTERS, NO_LIST_FILTER, PROMPT_FIELDS,
   SOURCE_KINDS,
 } from './content/fields.js'
-import { BUILTIN_QUERY_TYPES } from './content/queryTypes.js'
 import {
   ANCHOR, DEFAULT_AGG_OPPDRAG, RISK_EXAMPLE, STRIPE_COLORS, WIZARD_STEPS,
 } from './content/templateWizard.js'
@@ -16,10 +15,14 @@ import { downloadText } from './lib/download.js'
 import { classifyPick, titleFromFilename } from './lib/files.js'
 import { chunksForPages, normTitle } from './lib/findings.js'
 import { formatBytes, formatEta, mdSlug, pageLocator, relTime, reportFilename } from './lib/format.js'
-import { loadHistory, persistHistory } from './lib/history.js'
+import { conversationTitle, loadHistory, persistHistory } from './lib/history.js'
 import { bankKeyFromLabel, entryKey, entrySource, uniqueKey } from './lib/keys.js'
 import { BLANK_VALUE, listFilterMatch } from './lib/listFilter.js'
 import { skillResultToMarkdown, skillSessionToMarkdown, skillToMarkdown } from './lib/markdownExport.js'
+import {
+  defaultQueryTypeKeys, examplesFor, outputKeyFor, QUERY_TYPES, queryTypesForIndex,
+  registerExampleQuestions, registerQueryTypes, specFor,
+} from './lib/registry.js'
 import {
   INDEX_STORAGE_KEY, QUERYTYPE_STORAGE_KEY, SERVER_STORAGE_KEY, SIDEBAR_STORAGE_KEY,
   THEME_STORAGE_KEY,
@@ -43,102 +46,6 @@ function LoadingDots() {
 const webserverEndPoint = import.meta.env.VITE_API_BASE_URL || (import.meta.env.DEV
   ? 'http://localhost:80'
   : 'https://lab-document-query-g6djhxfnajdjgmbr.swedencentral-01.azurewebsites.net');
-
-// The live list: built-ins plus whatever has been defined on the server. Kept as
-// a mutated module array — the same trick the theme object C uses — so the many
-// call sites that read it during render pick up additions without every one of
-// them having to take a new prop.
-const QUERY_TYPES = [...BUILTIN_QUERY_TYPES]
-
-// Every analysetype's server-side config, keyed by analysetype. Structured types
-// declare the JSON they ask for — which headings to draw, and in what order —
-// so the result views read this rather than naming any template's fields
-// themselves. Mutated in place for the same reason QUERY_TYPES is.
-const QUERY_TYPE_DEFS = {}
-
-function registerQueryTypes(defs) {
-  const custom = Object.entries(defs || {})
-    .filter(([, cfg]) => cfg && cfg.custom)
-    .map(([key, cfg]) => ({
-      key,
-      label: cfg.label || key,
-      description: cfg.description || '',
-      custom: true,
-    }))
-    .sort((a, b) => a.label.localeCompare(b.label, 'no'))
-  QUERY_TYPES.length = 0
-  QUERY_TYPES.push(...BUILTIN_QUERY_TYPES, ...custom)
-
-  for (const k of Object.keys(QUERY_TYPE_DEFS)) delete QUERY_TYPE_DEFS[k]
-  Object.assign(QUERY_TYPE_DEFS, defs || {})
-}
-
-// The declared shape of an analysetype's answer. An unstructured type — and one
-// whose definition hasn't loaded yet — has none, and the plain finding list is
-// what gets drawn.
-function specFor(queryType) {
-  const cfg = QUERY_TYPE_DEFS[queryType]
-  if (!cfg?.structured) return null
-  const fields = (k) => (cfg[k] || []).filter(f => f && f.key && f.label)
-  return {
-    docNotes:      fields('doc_notes'),
-    docFields:     fields('doc_fields'),
-    itemFields:    fields('agg_item_fields'),
-    topFields:     fields('agg_top_fields'),
-    // What one entry in the synthesis is called, for the count above the result.
-    itemsLabel:    cfg.agg_items_label || 'funn',
-  }
-}
-
-// Which analysetyper a dokumentbank offers: the list saved for it
-// (server-side as { indexName: [keys] }), or all of them when it has none.
-function queryTypesForIndex(indexName, overrideMap) {
-  const keys = overrideMap?.[indexName]
-  if (Array.isArray(keys)) {
-    const wanted = new Set(keys)
-    const picked = QUERY_TYPES.filter(qt => wanted.has(qt.key))
-    // Never leave an index with no analysetype to run.
-    return picked.length ? picked : QUERY_TYPES.filter(qt => qt.key === 'free')
-  }
-  return [...QUERY_TYPES]
-}
-
-// What a new dokumentbank starts out offering: everything, to be narrowed in
-// the create dialog.
-function defaultQueryTypeKeys() {
-  return QUERY_TYPES.map(qt => qt.key)
-}
-
-// query_type values that produce the structured analysekjede output.
-const STRUCTURED_OUTPUT_KEYS = {
-  problems: 'problems', moments: 'moments', personas: 'personas',
-  free: 'findings', strategisk_risiko: 'risikoomrader', who_kode: 'findings',
-}
-// Anything defined at runtime runs on the free-analysis machinery.
-function outputKeyFor(queryType) {
-  return STRUCTURED_OUTPUT_KEYS[queryType] || 'findings'
-}
-
-// Questions stored on the server, keyed by bank. Mutated like the theme object
-// C, so the many read sites pick up the loaded set without threading a prop.
-const STORED_EXAMPLES = {}
-
-function registerExampleQuestions(map) {
-  for (const k of Object.keys(STORED_EXAMPLES)) delete STORED_EXAMPLES[k]
-  Object.assign(STORED_EXAMPLES, map || {})
-}
-
-function examplesFor(indexName) {
-  const stored = STORED_EXAMPLES[indexName]
-  if (Array.isArray(stored) && stored.length) return stored
-  return EXAMPLE_QUESTIONS[indexName] || EXAMPLE_QUESTIONS._default
-}
-function conversationTitle(entry) {
-  if (entry.question && entry.question.trim()) return entry.question.trim()
-  const qt = QUERY_TYPES.find(q => q.key === entry.queryType)
-  if (qt) return qt.label
-  return 'Analyse'
-}
 
 // Coverage is the whole claim the tool makes, so it is set as a figure rather
 // than as a line of grey meta text under the question.

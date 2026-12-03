@@ -1,3 +1,4 @@
+import { QUERY_TYPES } from './registry.js'
 import { HISTORY_STORAGE_KEY } from './storage.js'
 
 export const HISTORY_MAX = 40
@@ -23,4 +24,11 @@ export function persistHistory(list, user) {
   }
   try { window.localStorage.removeItem(historyKey(user)) } catch { /* ignore */ }
   return arr
+}
+
+export function conversationTitle(entry) {
+  if (entry.question && entry.question.trim()) return entry.question.trim()
+  const qt = QUERY_TYPES.find(q => q.key === entry.queryType)
+  if (qt) return qt.label
+  return 'Analyse'
 }

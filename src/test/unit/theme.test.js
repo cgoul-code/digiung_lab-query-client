@@ -1,7 +1,7 @@
-import { describe, it, expect, afterEach } from 'vitest'
-import { C, applyTheme, card, metaLabel } from '../../theme/theme.js'
-import { THEMES, DEFAULT_THEME } from '../../theme/themes.js'
 import { btn, inp, lockedWhile, ui } from '../../theme/styles.js'
+import { applyTheme, C, card, metaLabel } from '../../theme/theme.js'
+import { DEFAULT_THEME, THEMES } from '../../theme/themes.js'
+import { describe, it, expect, afterEach } from 'vitest'
 
 describe('theme module', () => {
   afterEach(() => applyTheme(DEFAULT_THEME))
