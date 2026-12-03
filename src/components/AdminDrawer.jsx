@@ -1,0 +1,39 @@
+import { useEffect } from 'react'
+import { card } from '../theme/theme.js'
+
+// Opened from Innstillinger, and modal: while a dokumentbank or its templates
+// are being edited, the analysis behind is deliberately out of reach, so the two
+// can't be operated against each other mid-edit.
+//
+// Escape is deliberately not bound. The panels hold dialogs of their own that do
+// close on Escape, and one keypress must not close both.
+export function AdminDrawer({ open, onClose, children }) {
+  useEffect(() => {
+    if (!open) return
+    const prevOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => { document.body.style.overflow = prevOverflow }
+  }, [open])
+
+  if (!open) return null
+
+  return (
+    <div
+      // Only a press that both starts and ends on the backdrop closes — dragging
+      // a text selection out of the panel shouldn't dismiss it.
+      onMouseDown={e => { if (e.target === e.currentTarget) onClose() }}
+      style={{
+        position: 'fixed', inset: 0, zIndex: 400,
+        background: 'rgba(15,23,42,0.45)', backdropFilter: 'blur(2px)',
+        display: 'flex', alignItems: 'flex-start', justifyContent: 'center',
+        padding: '4vh 16px 16px',
+      }}>
+      <aside style={{
+        ...card, width: 'min(1100px, 100%)', maxHeight: '92vh', overflowY: 'auto',
+        padding: '1.25rem 1.5rem 2rem', boxShadow: '0 24px 60px rgba(15,23,42,0.28)',
+      }}>
+        {children}
+      </aside>
+    </div>
+  )
+}

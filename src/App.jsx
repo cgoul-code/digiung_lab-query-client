@@ -20,6 +20,24 @@ import {
 import { ApiError, apiFetch, readJson } from './api/client.js'
 import { webserverEndPoint } from './api/config.js'
 import { fetchAuthMe, fetchHistory, fetchMe, saveHistory } from './api/history.js'
+import { AdminDrawer } from './components/AdminDrawer.jsx'
+import { AutoTextarea } from './components/AutoTextarea.jsx'
+import { DismissResult } from './components/DismissResult.jsx'
+import { Figure } from './components/Figure.jsx'
+import {
+  BubbleIcon, Chevron, ChevronLeftIcon, ChevronRightIcon, DownloadIcon, ExternalIcon, PenIcon,
+  PlusIcon, SettingsIcon, ThreadIcon, TrashIcon, UserIcon,
+} from './components/icons.jsx'
+import { InfoButton } from './components/InfoButton.jsx'
+import { ListLoading } from './components/ListLoading.jsx'
+import { LoadingDots } from './components/LoadingDots.jsx'
+import { Locator } from './components/Locator.jsx'
+import { Modal } from './components/Modal.jsx'
+import { MultiSelect } from './components/MultiSelect.jsx'
+import { ProgressBar } from './components/ProgressBar.jsx'
+import { SectionToggle } from './components/SectionToggle.jsx'
+import { StepSection } from './components/StepSection.jsx'
+import { Tag } from './components/Tag.jsx'
 import { ADD_DOC_HELP, APP_INFO, PARAM_INFO, REINDEX_INFO } from './content/copy.js'
 import { EXAMPLE_QUESTIONS, MAX_EXAMPLE_QUESTIONS } from './content/examples.js'
 import {
@@ -51,263 +69,8 @@ import {
 } from './lib/storage.js'
 import { isHttpUrl, safeHref } from './lib/url.js'
 import { btn, inp, lockedWhile, ui } from './theme/styles.js'
-import { applyTheme, C, card, figure, metaLabel } from './theme/theme.js'
+import { applyTheme, C, card, metaLabel } from './theme/theme.js'
 import { DEFAULT_THEME, THEME_LIST, THEMES } from './theme/themes.js'
-
-function LoadingDots() {
-  const [dots, setDots] = useState(1)
-  useEffect(() => {
-    const id = setInterval(() => setDots(d => d >= 3 ? 1 : d + 1), 420)
-    return () => clearInterval(id)
-  }, [])
-  return <span style={{ letterSpacing: 1 }}>{'•'.repeat(dots)}<span style={{ opacity: 0 }}>{'•'.repeat(3 - dots)}</span></span>
-}
-
-// Coverage is the whole claim the tool makes, so it is set as a figure rather
-// than as a line of grey meta text under the question.
-function Figure({ value, label, accent = false }) {
-  return (
-    <div>
-      <div style={{ ...figure, fontSize: 28, lineHeight: 1.1, fontWeight: 500, color: accent ? C.accent : C.text }}>{value}</div>
-      <div style={{ fontSize: 12, color: C.textMute, marginTop: 2 }}>{label}</div>
-    </div>
-  )
-}
-
-// The page locator is the one detail only a document-analysis tool has: it says
-// where in which report a finding came from. Mono, so locators line up down a
-// list of sources, and used nowhere else.
-function Locator({ children }) {
-  return (
-    <span style={{
-      ...figure, fontSize: 11, padding: '1px 6px', borderRadius: 4,
-      background: C.raised, color: C.textMute, whiteSpace: 'nowrap',
-    }}>{children}</span>
-  )
-}
-
-function Tag({ tone = 'neutral', children }) {
-  const palette = {
-    neutral: { bg: C.raised, color: C.textMute },
-    accent:  { bg: C.accentBg,  color: C.accent },
-    success: { bg: C.successBg, color: C.success },
-    warn:    { bg: C.warnBg,    color: C.warn },
-  }[tone] || { bg: C.raised, color: C.textMute }
-  return (
-    <span style={{
-      display: 'inline-flex', alignItems: 'center', padding: '2px 8px',
-      borderRadius: 6, fontSize: 12, fontWeight: 500,
-      background: palette.bg, color: palette.color,
-    }}>{children}</span>
-  )
-}
-
-// ── Icons ────────────────────────────────────────────────────────────────────
-// One set, one size, one stroke, and the colour of the text beside them. The
-// paths are lucide, inlined so nothing extra has to load. Everything that used
-// to be an emoji or a stray glyph comes from here.
-function Glyph({ children, size = 16 }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"
-      strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"
-      style={{ flexShrink: 0, display: 'block' }}>{children}</svg>
-  )
-}
-function SettingsIcon(p) {
-  return <Glyph {...p}><path d="M20 7h-9" /><path d="M14 17H5" /><circle cx="17" cy="17" r="3" /><circle cx="7" cy="7" r="3" /></Glyph>
-}
-function TrashIcon(p) {
-  return <Glyph {...p}><path d="M3 6h18" /><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" /><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></Glyph>
-}
-function UserIcon(p) {
-  return <Glyph {...p}><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" /></Glyph>
-}
-function ThreadIcon(p) {
-  return <Glyph {...p}><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /></Glyph>
-}
-function DownloadIcon(p) {
-  return <Glyph {...p}><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><path d="m7 10 5 5 5-5" /><path d="M12 15V3" /></Glyph>
-}
-function ExternalIcon(p) {
-  return <Glyph {...p}><path d="M15 3h6v6" /><path d="M10 14 21 3" /><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" /></Glyph>
-}
-function PlusIcon(p) {
-  return <Glyph {...p}><path d="M5 12h14" /><path d="M12 5v14" /></Glyph>
-}
-function ChevronLeftIcon(p) {
-  return <Glyph {...p}><path d="m15 18-6-6 6-6" /></Glyph>
-}
-function ChevronRightIcon(p) {
-  return <Glyph {...p}><path d="m9 18 6-6-6-6" /></Glyph>
-}
-// The disclosure caret is the same chevron, turned down when the section opens.
-function Chevron({ open }) {
-  return (
-    <span style={{
-      color: C.textFaint, display: 'inline-flex',
-      transform: open ? 'rotate(90deg)' : 'none', transition: 'transform .18s ease-out',
-    }}><ChevronRightIcon size={14} /></span>
-  )
-}
-
-// Small "i" button that opens a popover with a longer explanation. Rendered as
-// a sibling of the button it belongs to — never nested inside one. Content is
-// any combination of intro paragraphs, numbered steps and a closing note.
-function InfoButton({ title, paragraphs = [], steps, footnote, align = 'left' }) {
-  const [open, setOpen] = useState(false)
-  const ref = useRef(null)
-
-  useEffect(() => {
-    if (!open) return
-    const handler = e => { if (ref.current && !ref.current.contains(e.target)) setOpen(false) }
-    const onEsc = e => { if (e.key === 'Escape') setOpen(false) }
-    document.addEventListener('mousedown', handler)
-    document.addEventListener('keydown', onEsc)
-    return () => {
-      document.removeEventListener('mousedown', handler)
-      document.removeEventListener('keydown', onEsc)
-    }
-  }, [open])
-
-  return (
-    <span ref={ref} style={{ position: 'relative', display: 'inline-flex' }}>
-      <button
-        onClick={() => setOpen(p => !p)}
-        title={`Om ${title}`}
-        aria-label={`Om ${title}`}
-        aria-expanded={open}
-        style={{
-          width: 18, height: 18, padding: 0, borderRadius: 99, cursor: 'pointer',
-          border: `1px solid ${open ? C.accent : C.border}`,
-          background: open ? C.accentBg : 'transparent',
-          color: open ? C.accent : C.textFaint,
-          fontSize: 11, fontWeight: 700, fontFamily: 'inherit', lineHeight: 1,
-          display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-        }}
-      >i</button>
-      {open && (
-        <div style={{
-          position: 'absolute', top: 'calc(100% + 8px)', zIndex: 200,
-          ...(align === 'right' ? { right: 0 } : { left: 0 }),
-          width: steps ? 'min(520px, 88vw)' : 'min(440px, 86vw)',
-          maxHeight: '70vh', overflowY: 'auto',
-          background: C.surface, border: `1px solid ${C.border}`, borderRadius: 10,
-          boxShadow: '0 8px 24px rgba(15,23,42,0.10)', padding: '14px 16px',
-          textAlign: 'left', cursor: 'default',
-        }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 8 }}>
-            <span style={{ ...metaLabel }}>{title}</span>
-            <button onClick={() => setOpen(false)} aria-label="Lukk" style={{
-              border: 'none', background: 'transparent', cursor: 'pointer',
-              color: C.textFaint, fontSize: 16, lineHeight: 1, padding: 0, fontFamily: 'inherit',
-            }}>×</button>
-          </div>
-          {paragraphs.map((p, i) => (
-            <p key={i} style={{
-              margin: i === 0 ? 0 : '10px 0 0', fontSize: 13, lineHeight: 1.55,
-              color: C.textMute, fontWeight: 400,
-            }}>{p}</p>
-          ))}
-          {steps && (
-            <ol style={{
-              margin: paragraphs.length ? '12px 0 0' : 0, paddingLeft: 20,
-              fontSize: 13, lineHeight: 1.55, color: C.textMute,
-            }}>
-              {steps.map((s, i) => (
-                <li key={i} style={{ marginTop: i === 0 ? 0 : 8 }}>
-                  <strong style={{ color: C.text, fontWeight: 600 }}>{s.label}</strong>
-                  {' — '}{s.text}
-                </li>
-              ))}
-            </ol>
-          )}
-          {footnote && (
-            <div style={{
-              marginTop: 12, paddingTop: 10, borderTop: `1px solid ${C.border}`,
-              fontSize: 12, lineHeight: 1.5, color: C.textFaint,
-            }}>{footnote}</div>
-          )}
-        </div>
-      )}
-    </span>
-  )
-}
-
-function SectionToggle({ open, onToggle, label, badge }) {
-  return (
-    <div
-      onClick={onToggle}
-      onMouseDown={e => e.stopPropagation()}
-      style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', userSelect: 'none', width: 'fit-content' }}
-    >
-      <Chevron open={open} />
-      <span style={{ fontSize: 13, color: C.textMute, fontWeight: 500 }}>{label}</span>
-      {badge != null && badge > 0 && (
-        <span style={{ ...figure, fontSize: 12, color: C.accent }}>{badge}</span>
-      )}
-    </div>
-  )
-}
-
-function MultiSelect({ label, options = [], selected, onChange, meta, wide }) {
-  const [open, setOpen] = useState(false)
-  const ref = useRef(null)
-  const count = selected.length
-  const toggle = val => onChange(selected.includes(val) ? selected.filter(v => v !== val) : [...selected, val])
-
-  useEffect(() => {
-    if (!open) return
-    const handler = e => { if (ref.current && !ref.current.contains(e.target)) setOpen(false) }
-    document.addEventListener('mousedown', handler)
-    return () => document.removeEventListener('mousedown', handler)
-  }, [open])
-
-  return (
-    <div ref={ref} style={{ position: 'relative' }}>
-      <label style={{ fontSize: 11, color: C.textMute, display: 'block', marginBottom: 4, fontWeight: 500 }}>{label}</label>
-      <button onClick={() => setOpen(p => !p)} style={{
-        width: '100%', padding: '8px 10px', border: `1px solid ${C.border}`, borderRadius: 8,
-        background: C.surface, textAlign: 'left', cursor: 'pointer', fontSize: 13,
-        color: count ? C.text : C.textFaint, display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-      }}>
-        <span>{count ? `${count} valgt` : '— alle —'}</span>
-        <span style={{ fontSize: 10, color: C.textFaint }}>{open ? '▲' : '▼'}</span>
-      </button>
-      {open && (
-        <div style={{
-          position: 'absolute', top: '100%', left: 0, zIndex: 200,
-          ...(wide ? { minWidth: 560, maxWidth: 'min(720px, 90vw)' } : { right: 0 }),
-          background: C.surface, border: `1px solid ${C.border}`, borderRadius: 10,
-          boxShadow: '0 8px 24px rgba(15,23,42,0.10)', maxHeight: 320, overflowY: 'auto', marginTop: 4,
-        }}>
-          {count > 0 && (
-            <div onClick={() => { onChange([]); setOpen(false) }}
-              style={{ padding: '8px 12px', fontSize: 12, color: C.textMute, cursor: 'pointer', borderBottom: `1px solid ${C.border}` }}>
-              Fjern alle valg
-            </div>
-          )}
-          {options.map(opt => {
-            const sub = meta ? meta(opt) : null
-            return (
-              <label key={opt} style={{
-                display: 'flex', alignItems: 'flex-start', gap: 8, padding: '8px 12px',
-                cursor: 'pointer', fontSize: 13,
-                background: selected.includes(opt) ? C.accentBg : 'transparent',
-              }}>
-                <input type="checkbox" checked={selected.includes(opt)} onChange={() => toggle(opt)}
-                  style={{ accentColor: C.accent, marginTop: 3 }} />
-                <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0, flex: 1 }}>
-                  <span style={{ color: C.text }}>{opt}</span>
-                  {sub && <span style={{ fontSize: 11, color: C.textFaint, marginTop: 2 }}>{sub}</span>}
-                </div>
-              </label>
-            )
-          })}
-        </div>
-      )}
-    </div>
-  )
-}
 
 function FilterPanel({ draft, onChangeDraft, onApply, onClear, options, entries }) {
   const panelRef = useRef(null)
@@ -494,23 +257,6 @@ function SourceItem({ src, id }) {
         {open && <div style={{ fontSize: 13, color: C.text, lineHeight: 1.65, marginTop: 6, padding: '10px 14px', background: C.bg, borderRadius: 8, whiteSpace: 'pre-wrap', border: `1px solid ${C.border}` }}>{src.excerpt}</div>}
       </>}
     </div>
-  )
-}
-
-// Only clears the screen: the run is in the samtalelogg either way. Hidden
-// while a run streams — leaving it half-done is what «Avbryt» is for.
-function DismissResult({ onDismiss }) {
-  if (!onDismiss) return null
-  return (
-    <button
-      onClick={onDismiss}
-      title="Fjern resultatet fra visningen — analysen ligger fortsatt i samtaleloggen"
-      aria-label="Fjern resultatet fra visningen"
-      style={{
-        marginLeft: 'auto', border: `1px solid ${C.border}`, background: C.bg,
-        color: C.textMute, borderRadius: 6, width: 24, height: 24,
-        fontSize: 15, lineHeight: 1, cursor: 'pointer', padding: 0, flexShrink: 0,
-      }}>×</button>
   )
 }
 
@@ -1230,19 +976,6 @@ function StructuredDocAnalysis({ entry, spec }) {
   )
 }
 
-// A textarea that grows with its content, so a long instruction isn't read
-// through a four-line slot.
-function AutoTextarea({ value, onChange, readOnly, ...rest }) {
-  const ref = useRef(null)
-  useEffect(() => {
-    const el = ref.current
-    if (!el) return
-    el.style.height = 'auto'
-    el.style.height = `${el.scrollHeight + 2}px`
-  }, [value])
-  return <textarea ref={ref} value={value} onChange={onChange} readOnly={readOnly} {...rest} />
-}
-
 // Body only — the toggle lives in the toolbar next to Filtre and Analysedybde,
 // so editing the instructions is its own choice rather than something buried
 // under a settings drawer.
@@ -1282,26 +1015,6 @@ function PromptsViewer({ queryType, defs }) {
         ⚙ Innstillinger. Malene merket FAST kan ikke endres noe sted;
         plassholderne i dem ({'{context}'}, {'{all_findings}'}) er det som gir
         analysen noe å lese.
-      </div>
-    </div>
-  )
-}
-
-function ProgressBar({ index, total, tittel, nodeMessage }) {
-  const pct = total > 0 ? Math.round((index / total) * 100) : 0
-  return (
-    <div style={{ marginBottom: 16 }}>
-      <div style={{ fontSize: 13, color: C.textMute, marginBottom: 8 }}>{nodeMessage || 'Kjører…'}</div>
-      <div style={{ height: 6, background: C.border, borderRadius: 99, overflow: 'hidden', marginBottom: 8 }}>
-        <div style={{
-          height: '100%', background: C.accent, borderRadius: 99,
-          transform: `scaleX(${pct / 100})`, transformOrigin: 'left',
-          transition: 'transform .3s ease-out',
-        }} />
-      </div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: C.textFaint }}>
-        <span style={{ maxWidth: 560, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{tittel || ''}</span>
-        <span style={{ fontWeight: 500 }}>{pct}% · {index}/{total}</span>
       </div>
     </div>
   )
@@ -1475,112 +1188,6 @@ function AggregateResultCard({ data, onDismiss }) {
 // last one holds the buttons and is the reason: sized `auto`, a row with an
 // extra button squeezed its neighbours and the headings drifted.
 const LIST_COLUMNS = 'minmax(0, 2fr) minmax(0, 1.5fr) minmax(0, 1.15fr) minmax(0, 1.15fr) 84px 332px'
-
-// Modal shell shared by the settings panel and the entry editor: a backdrop
-// that closes on click, Escape to dismiss, and a scroll lock on the page behind
-// so the overlay is the only thing that moves.
-function Modal({ open, onClose, title, subtitle, width = 480, children }) {
-  const dialogRef = useRef(null)
-  const [expanded, setExpanded] = useState(false)
-
-  // Each open starts at the default size — an expanded dialog left over from a
-  // previous row is disorienting when a small one is expected. Adjusted during
-  // render rather than in an effect, which would cost a second render pass.
-  const [wasOpen, setWasOpen] = useState(open)
-  if (wasOpen !== open) {
-    setWasOpen(open)
-    if (!open) setExpanded(false)
-  }
-
-  // Escape closes. `onClose` is usually written inline by the caller, so its
-  // identity changes on every render of that caller — this effect re-runs
-  // constantly and must therefore do nothing but swap the listener.
-  useEffect(() => {
-    if (!open) return
-    const onEsc = e => { if (e.key === 'Escape') onClose() }
-    document.addEventListener('keydown', onEsc)
-    return () => document.removeEventListener('keydown', onEsc)
-  }, [open, onClose])
-
-  // Once per open: lock the page behind the dialog and put focus in it. Kept
-  // apart from the listener above, since re-running this while typing pulls
-  // focus out of the field one character at a time.
-  useEffect(() => {
-    if (!open) return
-    const prevOverflow = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    dialogRef.current?.focus()
-    return () => { document.body.style.overflow = prevOverflow }
-  }, [open])
-
-  if (!open) return null
-
-  return (
-    <div
-      // Only a press that both starts and ends on the backdrop closes — dragging
-      // a text selection out of the dialog shouldn't dismiss it.
-      onMouseDown={e => { if (e.target === e.currentTarget) onClose() }}
-      style={{
-        position: 'fixed', inset: 0, zIndex: 400,
-        background: 'rgba(15,23,42,0.45)', backdropFilter: 'blur(2px)',
-        display: 'flex', alignItems: 'flex-start', justifyContent: 'center',
-        padding: expanded ? 16 : '8vh 16px 16px',
-      }}>
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        tabIndex={-1}
-        style={{
-          ...card,
-          padding: '1.25rem 1.5rem', outline: 'none', textAlign: 'left',
-          boxShadow: '0 18px 48px rgba(15,23,42,0.24)',
-          // Expanded fills the viewport; otherwise the corner handle drags it to
-          // any size the content needs. `resize` needs a non-visible overflow.
-          overflow: 'auto',
-          ...(expanded
-            ? { width: '100%', maxWidth: 'none', height: '100%', maxHeight: 'none' }
-            : {
-                width: `min(${width}px, 100%)`, maxHeight: '84vh',
-                resize: 'both', minWidth: 320, minHeight: 200,
-              }),
-        }}>
-        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, marginBottom: 18 }}>
-          <div style={{ minWidth: 0 }}>
-            <div style={{ fontSize: 16, fontWeight: 600, color: C.text }}>{title}</div>
-            {subtitle && (
-              <div style={{ fontSize: 12, color: C.textFaint, marginTop: 3, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
-                title={subtitle}>{subtitle}</div>
-            )}
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
-            <button
-              onClick={() => setExpanded(v => !v)}
-              aria-label={expanded ? 'Gjenopprett størrelse' : 'Utvid til hele vinduet'}
-              title={expanded ? 'Gjenopprett størrelse' : 'Utvid til hele vinduet'}
-              style={{
-                border: 'none', background: 'transparent', cursor: 'pointer',
-                color: C.textFaint, padding: '2px 4px', lineHeight: 0, fontFamily: 'inherit',
-              }}>
-              <svg width="13" height="13" viewBox="0 0 16 16" fill="none"
-                stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-                {expanded
-                  ? <><path d="M2 6h4V2" /><path d="M14 10h-4v4" /></>
-                  : <><path d="M6 2H2v4" /><path d="M10 14h4v-4" /></>}
-              </svg>
-            </button>
-            <button onClick={onClose} aria-label="Lukk" title="Lukk" style={{
-              border: 'none', background: 'transparent', cursor: 'pointer',
-              color: C.textFaint, fontSize: 20, lineHeight: 1, padding: 0, fontFamily: 'inherit',
-            }}>×</button>
-          </div>
-        </div>
-        {children}
-      </div>
-    </div>
-  )
-}
 
 const CATEGORY_LIST_ID = 'dokumentkategori-forslag'
 
@@ -2634,82 +2241,6 @@ function BulkAddPanel({ server, indexName, entries, files, scanned, unsupported,
         <button onClick={onClose} style={btn.ghost}>Avbryt</button>
       </div>
     </div>
-  )
-}
-
-// The admin view is a two-phase flow: a document is first registered in the
-// list, and only becomes searchable once the dokumentbank is rebuilt. The
-// numbered sections — badge plus a connecting rail down the left — keep that
-// order visible instead of leaving it to the help text.
-// A wait long enough to look broken deserves an explanation. The elapsed
-// counter shows something is still happening, and after a few seconds the
-// likely reason is named rather than left to guesswork.
-function ListLoading() {
-  const [secs, setSecs] = useState(0)
-  useEffect(() => {
-    const id = setInterval(() => setSecs(s => s + 1), 1000)
-    return () => clearInterval(id)
-  }, [])
-
-  return (
-    <div style={{ padding: '1.75rem 1.5rem', textAlign: 'center' }}>
-      <div style={{ fontSize: 14, color: C.text, fontWeight: 600, display: 'inline-flex', alignItems: 'center' }}>
-        Henter dokumentlisten<LoadingDots />
-      </div>
-      {secs >= 3 && (
-        <div style={{ fontSize: 12.5, color: C.textMute, marginTop: 8, lineHeight: 1.6, maxWidth: 460, margin: '8px auto 0' }}>
-          {secs}s. Rett etter en bygging laster serveren fortsatt opp dokumentbanken,
-          og listen må vente på tur. Den kommer så snart opplastingen er ferdig.
-        </div>
-      )}
-    </div>
-  )
-}
-
-function StepSection({ step, title, description, action, children, locked, muted }) {
-  return (
-    <section style={{ marginBottom: 24 }} aria-busy={locked || undefined}>
-      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, marginBottom: 10, flexWrap: 'wrap', ...lockedWhile(locked) }} inert={locked || undefined} aria-disabled={locked || undefined}>
-        <div style={{
-          flexShrink: 0, width: 26, height: 26, borderRadius: 999,
-          boxSizing: 'border-box',
-          // Muted marks a section that stands apart from the numbered sequence.
-          background: muted ? C.bg : C.accent, color: muted ? C.textMute : C.onAccent,
-          border: muted ? `1px solid ${C.border}` : 'none',
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-          fontSize: 13, fontWeight: 700, marginTop: 1,
-        }}>{step}</div>
-        <div style={{ flex: 1, minWidth: 240 }}>
-          <div style={{ fontSize: 15, fontWeight: 600, color: C.text }}>{title}</div>
-          <div style={{ fontSize: 12.5, color: C.textMute, marginTop: 3, lineHeight: 1.5, maxWidth: 620 }}>{description}</div>
-        </div>
-        {action && <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>{action}</div>}
-      </div>
-      <div style={{ marginLeft: 12, paddingLeft: 24, borderLeft: `2px solid ${C.border}`, ...lockedWhile(locked) }} inert={locked || undefined} aria-disabled={locked || undefined}>
-        {children}
-      </div>
-    </section>
-  )
-}
-
-// Drawn rather than typed: the pencil emoji lies flat on most platforms, and a
-// pen that writes points up and to the right.
-function PenIcon() {
-  return (
-    <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor"
-      strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M11.4 1.9 14.1 4.6 5.4 13.3 2 14l.7-3.4z" />
-      <path d="M9.9 3.4 12.6 6.1" />
-    </svg>
-  )
-}
-
-function BubbleIcon() {
-  return (
-    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor"
-      strokeWidth="1.6" strokeLinejoin="round" aria-hidden="true">
-      <path d="M2.5 3h11v7.5h-6L4.5 13v-2.5h-2z" />
-    </svg>
   )
 }
 
@@ -5612,43 +5143,6 @@ function AnalysisAdmin({ server, indexes, currentIndex, onBackToSearch, onChange
           </div>
         )}
       </Modal>
-    </div>
-  )
-}
-
-// Opened from Innstillinger, and modal: while a dokumentbank or its templates
-// are being edited, the analysis behind is deliberately out of reach, so the two
-// can't be operated against each other mid-edit.
-//
-// Escape is deliberately not bound. The panels hold dialogs of their own that do
-// close on Escape, and one keypress must not close both.
-function AdminDrawer({ open, onClose, children }) {
-  useEffect(() => {
-    if (!open) return
-    const prevOverflow = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    return () => { document.body.style.overflow = prevOverflow }
-  }, [open])
-
-  if (!open) return null
-
-  return (
-    <div
-      // Only a press that both starts and ends on the backdrop closes — dragging
-      // a text selection out of the panel shouldn't dismiss it.
-      onMouseDown={e => { if (e.target === e.currentTarget) onClose() }}
-      style={{
-        position: 'fixed', inset: 0, zIndex: 400,
-        background: 'rgba(15,23,42,0.45)', backdropFilter: 'blur(2px)',
-        display: 'flex', alignItems: 'flex-start', justifyContent: 'center',
-        padding: '4vh 16px 16px',
-      }}>
-      <aside style={{
-        ...card, width: 'min(1100px, 100%)', maxHeight: '92vh', overflowY: 'auto',
-        padding: '1.25rem 1.5rem 2rem', boxShadow: '0 24px 60px rgba(15,23,42,0.28)',
-      }}>
-        {children}
-      </aside>
     </div>
   )
 }
