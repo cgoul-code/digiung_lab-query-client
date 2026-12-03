@@ -3,6 +3,7 @@ import {
   cancelAggregate, POLL_RETRY_DELAYS, pollAggregate, PollFailed, querySkill, startAggregate,
 } from '../api/aggregate.js'
 import { ApiError, readJson } from '../api/client.js'
+import { runEstimate } from '../lib/format.js'
 import { scrollBehavior } from '../lib/motion.js'
 import { needsQuestion, outputKeyFor, QUERY_TYPES } from '../lib/registry.js'
 
@@ -13,7 +14,7 @@ export const RESULTS_ID = 'analysis-results'
 // the result cards, the skill samtale, and cancelling.
 export function useAnalysisRunner({
   server, healthRef, activeSkill, queryType, chunksPerDoc, includeAggregate, language, nPersonas,
-  selectedIndexRef, activeFiltersRef, bankSkills, saveConversation, setActiveConvId,
+  selectedIndexRef, activeFiltersRef, bankSkills, saveConversation, setActiveConvId, docCount,
 }) {
   const [question, setQuestion]         = useState('')
   const [loading, setLoading]           = useState(false)
@@ -109,7 +110,7 @@ export function useAnalysisRunner({
       return
     }
     setLoading(true)
-    setStatus('Analyserer dokumenter — dette tar 1–3 min…')
+    setStatus(`Analyserer dokumenter — ${runEstimate(docCount)}…`)
     setStatusErr(false)
 
     const convId = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)

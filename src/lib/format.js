@@ -26,6 +26,15 @@ export function reportFilename(question, fmt) {
   return `${slug || 'rapport'}.${fmt}`
 }
 
+// How long an analysis is likely to take, said before it starts. Measured on
+// the dev server: 13–17 s for banks of 2–5 documents (one of them a 178-page
+// PDF), since the documents are read in parallel. Larger banks are a guess.
+export function runEstimate(docCount) {
+  if (!docCount || docCount <= 15) return 'vanligvis under ett minutt'
+  if (docCount <= 60) return 'vanligvis et par minutter'
+  return 'kan ta flere minutter'
+}
+
 export function formatEta(seconds) {
   if (seconds < 45) return 'under ett minutt'
   const mins = Math.round(seconds / 60)

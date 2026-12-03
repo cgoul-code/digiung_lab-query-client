@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { formatBytes, formatEta, mdSlug, pageLocator, relTime, reportFilename } from '../../lib/format.js'
+import { formatBytes, formatEta, mdSlug, pageLocator, relTime, reportFilename, runEstimate } from '../../lib/format.js'
 
 describe('relTime', () => {
   afterEach(() => vi.useRealTimers())
@@ -61,5 +61,14 @@ describe('reportFilename', () => {
   it('builds the name the server would give', () => {
     expect(reportFilename('Hva nå?', 'docx')).toBe('Hva_nå_.docx')
     expect(reportFilename('', 'pdf')).toBe('rapport.pdf')
+  })
+})
+
+describe('runEstimate', () => {
+  it('says under a minute for small banks, longer for large ones', () => {
+    expect(runEstimate(5)).toBe('vanligvis under ett minutt')
+    expect(runEstimate(0)).toBe('vanligvis under ett minutt')
+    expect(runEstimate(40)).toBe('vanligvis et par minutter')
+    expect(runEstimate(200)).toBe('kan ta flere minutter')
   })
 })

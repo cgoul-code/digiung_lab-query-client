@@ -39,4 +39,13 @@ describe('scroll to the result on run start (C1)', () => {
     await startRun(user)
     expect(spy).toHaveBeenCalledWith({ behavior: 'auto', block: 'start' })
   })
+
+  // The status said «dette tar 1–3 min» for runs that took 13–17 s (C8).
+  it('the start status gives a realistic estimate for the bank\'s size', async () => {
+    mockReducedMotion(false)
+    const { user } = await renderApp()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Analyser' })).toBeEnabled())
+    await user.type(screen.getByLabelText('Spørsmål til dokumentene'), 'Skjermtid{Enter}')
+    expect(await screen.findByText('Analyserer dokumenter — vanligvis under ett minutt…')).toBeInTheDocument()
+  })
 })

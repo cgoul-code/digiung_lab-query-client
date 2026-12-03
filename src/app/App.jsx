@@ -82,6 +82,7 @@ export function App() {
   } = useAnalysisRunner({
     server, healthRef, activeSkill, queryType, chunksPerDoc, includeAggregate, language, nPersonas,
     selectedIndexRef, activeFiltersRef, bankSkills, saveConversation, setActiveConvId,
+    docCount: entries.length,
   })
 
   // A skill switched off for this bank — or a bank without it — falls back to
